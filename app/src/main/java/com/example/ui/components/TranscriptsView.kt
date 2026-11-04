@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +60,7 @@ fun TranscriptsView(
     messages: List<ChatMessageItem>,
     liveUserSpeech: String,
     onReplaySpeech: (String) -> Unit,
+    onSendNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -80,6 +82,45 @@ fun TranscriptsView(
             modifier = modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Room Database offline persistence indicator
+            if (messages.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(JarvisCardBg)
+                                .border(1.dp, JarvisCardBorder, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF00E676))
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "OFFLINE CACHE: ${messages.size}/50 EXCHANGES (ROOM DB)",
+                                    color = JarvisTextDim,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 0.5.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             items(messages) { msg ->
                 val isUser = msg.role == "user"
                 TranscriptBubble(
@@ -96,7 +137,10 @@ fun TranscriptsView(
             // Live streaming user transcript bubble if currently speaking
             if (liveUserSpeech.isNotBlank()) {
                 item {
-                    LiveStreamingBubble(text = liveUserSpeech)
+                    LiveStreamingBubble(
+                        text = liveUserSpeech,
+                        onSendNow = onSendNow
+                    )
                 }
             }
         }
@@ -230,7 +274,10 @@ fun TranscriptBubble(
 }
 
 @Composable
-fun LiveStreamingBubble(text: String) {
+fun LiveStreamingBubble(
+    text: String,
+    onSendNow: () -> Unit = {}
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -239,29 +286,57 @@ fun LiveStreamingBubble(text: String) {
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.85f)
+                .fillMaxWidth(0.88f)
                 .clip(RoundedCornerShape(14.dp))
                 .background(JarvisElectricBlue.copy(alpha = 0.25f))
                 .border(1.dp, JarvisCyan, RoundedCornerShape(14.dp))
                 .padding(12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.RecordVoiceOver,
-                    contentDescription = null,
-                    tint = JarvisCyan,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "CAPTURING LIVE AUDIO…",
-                    color = JarvisCyan,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.RecordVoiceOver,
+                        contentDescription = null,
+                        tint = JarvisCyan,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "CAPTURING LIVE AUDIO…",
+                        color = JarvisCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                // Instant send affordance
+                Surface(
+                    onClick = onSendNow,
+                    shape = RoundedCornerShape(8.dp),
+                    color = JarvisCyan.copy(alpha = 0.25f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, JarvisCyan),
+                    modifier = Modifier.testTag("live_send_now_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "⚡ SEND NOW",
+                            color = JarvisCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = text,
                 color = JarvisTextPrimary,

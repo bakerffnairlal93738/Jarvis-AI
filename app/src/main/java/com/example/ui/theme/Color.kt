@@ -15,6 +15,7 @@ val JarvisElectricBlue = Color(0xFF0091EA)
 val JarvisGold = Color(0xFFFFB300)
 val JarvisCrimson = Color(0xFFFF3366)
 val JarvisPurple = Color(0xFF7C4DFF)
+val JarvisEmerald = Color(0xFF00E676)
 
 val JarvisTextPrimary = Color(0xFFF1F5F9)
 val JarvisTextSecondary = Color(0xFF94A3B8)

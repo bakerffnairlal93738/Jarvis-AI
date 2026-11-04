@@ -31,9 +31,9 @@ class GeminiRestService(
 ) {
     private val tag = "GeminiRestService"
     private val client = OkHttpClient.Builder()
-        .connectTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
     private val conversationHistory = mutableListOf<ChatMessageItem>()
@@ -62,25 +62,31 @@ class GeminiRestService(
         language: String = "en"
     ): GeminiRestResult = withContext(Dispatchers.IO) {
         val isHindi = language.lowercase().startsWith("hi") || userPrompt.any { it in '\u0900'..'\u097F' }
-        val lower = userPrompt.trim().lowercase()
+        val rawLower = userPrompt.trim().lowercase()
+
+        // Strip wake-words / greeting prefixes (e.g. "Jarvis...", "Hey Jarvis...", "सुनो जार्विस...", "جاویز...")
+        val cleanedPrompt = userPrompt.trim()
+            .replaceFirst("(?i)^(hey\\s+jarvis|ok\\s+jarvis|jarvis|hello\\s+jarvis|सुनो\\s+जार्विस|जार्विस|او\\s+جاوید|جاویز|جاوید|جاروس|hey|hello|hi)[,\\s:]*".toRegex(), "")
+            .trim()
+        val lower = cleanedPrompt.ifBlank { rawLower }.lowercase()
 
         // First check local direct command intents (e.g. "sleep", "wake up", "stop listening", "exit")
         when {
-            lower == "sleep" || lower == "stop listening" || lower == "सो जाओ" || lower == "सुनना बंद करो" -> {
+            lower == "sleep" || lower == "stop listening" || lower == "सो जाओ" || lower == "सुनना बंद करो" || rawLower == "sleep" -> {
                 val reply = if (isHindi) "स्टैंडबाय मोड शुरू किया जा रहा है। जब भी ज़रूरत हो, रिएक्टर को स्पर्श करें।" else "Entering standby mode. Tap the reactor whenever you need me."
                 return@withContext GeminiRestResult(
                     replyText = reply,
                     actionSummary = "STANDBY"
                 )
             }
-            lower == "wake up" || lower == "जाग जाओ" || lower == "उठो जार्विस" -> {
+            lower == "wake up" || lower == "जाग जाओ" || lower == "उठो जार्विस" || rawLower == "wake up" -> {
                 val reply = if (isHindi) "सभी सिस्टम ऑनलाइन हैं। जार्विस आपकी सेवा में तैयार है।" else "Systems online and all sensors nominal. How can I assist you?"
                 return@withContext GeminiRestResult(
                     replyText = reply,
                     actionSummary = "ONLINE"
                 )
             }
-            lower == "exit" || lower == "बंद करो" -> {
+            lower == "exit" || lower == "बंद करो" || rawLower == "exit" -> {
                 val reply = if (isHindi) "सक्रिय वॉयस सेवा बंद की जा रही है। अलविदा!" else "Shutting down active voice subroutines. Goodbye."
                 return@withContext GeminiRestResult(
                     replyText = reply,
@@ -89,8 +95,9 @@ class GeminiRestService(
             }
         }
 
-        // Check if user utterance directly matches predefined tools
-        val directResult = checkDirectCommand(userPrompt, if (isHindi) "hi" else language)
+        // Check if user utterance directly matches predefined tools (instant 10ms local response)
+        val directResult = checkDirectCommand(cleanedPrompt.ifBlank { userPrompt }, if (isHindi) "hi" else language)
+            ?: checkDirectCommand(userPrompt, if (isHindi) "hi" else language)
         if (directResult != null) {
             addHistoryItem(ChatMessageItem(role = "user", text = userPrompt))
             addHistoryItem(ChatMessageItem(role = "model", text = directResult.spokenConfirmation, actionBadge = directResult.displayMessage))
@@ -160,8 +167,9 @@ class GeminiRestService(
                 put("systemInstruction", systemInstruction)
 
                 val genConfig = JSONObject().apply {
-                    put("temperature", 0.7)
+                    put("temperature", 0.6)
                     put("topP", 0.95)
+                    put("maxOutputTokens", 180) // Fast, concise voice replies
                 }
                 put("generationConfig", genConfig)
 
@@ -174,8 +182,8 @@ class GeminiRestService(
                 put("tools", toolsArray)
             }
 
-            // Using gemini-3.5-flash for fast and robust conversational replies
-            val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=$apiKey"
+            // Using gemini-2.5-flash for lightning-fast and robust conversational replies
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
             val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
             val request = Request.Builder()
                 .url(url)
@@ -290,6 +298,87 @@ class GeminiRestService(
             lower.contains("today's date") || lower.contains("what is today's date") || lower.contains("tell me the date") || lower.contains("आज क्या तारीख") || lower.contains("आज की तारीख") -> {
                 toolManager.executeTool("get_current_date", emptyMap(), language)
             }
+
+            // Flashlight / Torch Controls
+            lower.contains("torch on") || lower.contains("turn on flashlight") || lower.contains("turn on torch") ||
+            lower.contains("flashlight on") || lower.contains("टॉर्च जलाओ") || lower.contains("टॉर्च चालू") ||
+            lower.contains("टॉर्च ऑन") || lower.contains("ٹارچ آن") || lower.contains("ٹارچ جلاؤ") ||
+            lower.contains("लाइट जलाओ") -> {
+                toolManager.executeTool("toggle_flashlight", mapOf("enabled" to true), language)
+            }
+
+            lower.contains("torch off") || lower.contains("turn off flashlight") || lower.contains("turn off torch") ||
+            lower.contains("flashlight off") || lower.contains("टॉर्च बंद") || lower.contains("टार्च बंद") ||
+            lower.contains("ٹارچ بند") || lower.contains("लाइट बंद") -> {
+                toolManager.executeTool("toggle_flashlight", mapOf("enabled" to false), language)
+            }
+
+            // Battery & Device Status
+            lower.contains("battery") || lower.contains("बैटरी") || lower.contains("بیٹری") ||
+            lower.contains("charging") || lower.contains("चार्जिंग") -> {
+                toolManager.executeTool("get_battery_status", emptyMap(), language)
+            }
+
+            // Instant TikTok / Talk match
+            lower.contains("that talk") || lower.contains("open tiktok") || lower.contains("टिकटॉक") || lower.contains("ٹک ٹاک") -> {
+                toolManager.executeTool("open_any_app", mapOf("app_name" to "tiktok"), language)
+            }
+
+            // Netflix Direct Voice Commands
+            lower.contains("netflix hub") || lower.contains("نیٹ فلکس ہب") || lower.contains("نیٹفلکس ہب") ||
+            lower.contains("انٹرٹینمنٹ ہب") || lower.contains("entertainment hub") -> {
+                toolManager.executeTool("open_netflix_hub", emptyMap(), language)
+            }
+
+            lower == "open netflix" || lower == "launch netflix" ||
+            lower.contains("نیٹ فلکس کھولو") || lower.contains("نیٹ فلکس اوپن") || lower.contains("نیٹ فلکس چلاؤ") ||
+            lower.contains("नेटफ्लिक्स खोलो") || lower.contains("नेटफ्लिक्स चलाओ") -> {
+                toolManager.executeTool("open_netflix", emptyMap(), language)
+            }
+
+            (lower.contains("netflix") || lower.contains("نیٹ فلکس") || lower.contains("نیٹفلکس") || lower.contains("नेटफ्लिक्स")) &&
+            (lower.contains("recommend") || lower.contains("کیا دیکھوں") || lower.contains("کیا دیکھیں") || lower.contains("اچھی مووی") || lower.contains("اچھا شو") || lower.contains("سجیسٹ")) -> {
+                toolManager.executeTool("recommend_netflix", mapOf("genre" to prompt), language)
+            }
+
+            (lower.contains("netflix") || lower.contains("نیٹ فلکس") || lower.contains("نیٹفلکس") || lower.contains("नेटफ्लिक्स")) &&
+            (lower.contains("search") || lower.contains("سرچ") || lower.contains("تلاش") || lower.contains("सर्च") || lower.contains("play") || lower.contains("چلاؤ")) -> {
+                val q = prompt.replaceFirst("(?i)(on netflix|in netflix|netflix per|netflix par|نیٹ فلکس پر|نیٹ فلکس میں|نیٹفلکس پر|नेटफ्लिक्स पर)".toRegex(), "")
+                    .replaceFirst("(?i)(search on netflix|search for|search|play|سرچ کرو|تلاش کرو|سرچ|چلاؤ|सर्च करो|सर्च|खोजो)".toRegex(), "")
+                    .replaceFirst("(?i)(search|سرچ|تلاش|सर्च|play|چلاؤ)".toRegex(), "")
+                    .trim()
+                toolManager.executeTool("search_netflix", mapOf("query" to q.ifBlank { "popular" }), language)
+            }
+
+            // Volume Controls (نئے اسسٹنٹ کے فیچرز)
+            lower.contains("volume up") || lower.contains("increase volume") || lower.contains("raise volume") ||
+            lower.contains("آواز بڑھاؤ") || lower.contains("آواز تیز کرو") || lower.contains("والیوم تیز کرو") || lower.contains("والیوم بڑھاؤ") ||
+            lower.contains("वॉल्यूम बढ़ाओ") || lower.contains("आवाज बढ़ाओ") || lower.contains("आवाज तेज करो") -> {
+                toolManager.executeTool("adjust_volume", mapOf("direction" to "up"), language)
+            }
+
+            lower.contains("volume down") || lower.contains("decrease volume") || lower.contains("lower volume") ||
+            lower.contains("آواز کم کرو") || lower.contains("آواز آہستہ کرو") || lower.contains("والیوم کم کرو") ||
+            lower.contains("वॉल्यूम कम करो") || lower.contains("आवाज कम करो") -> {
+                toolManager.executeTool("adjust_volume", mapOf("direction" to "down"), language)
+            }
+
+            lower.contains("mute audio") || lower.contains("mute sound") || lower.contains("mute volume") || lower == "mute" ||
+            lower.contains("آواز بند کرو") || lower.contains("میوٹ کرو") || lower.contains("आवाज बंद करो") || lower.contains("म्यूट करो") -> {
+                toolManager.executeTool("adjust_volume", mapOf("direction" to "mute"), language)
+            }
+
+            // Quick Device Settings (Wi-Fi, Bluetooth)
+            lower.contains("wifi settings") || lower.contains("wi-fi settings") || lower.contains("وائی فائی سیٹنگز") ||
+            lower.contains("open wifi") || lower.contains("وائی فائی کھولو") || lower.contains("वाईफाई सेटिंग्स") -> {
+                toolManager.executeTool("open_wifi_settings", emptyMap(), language)
+            }
+
+            lower.contains("bluetooth settings") || lower.contains("بلوٹوتھ سیٹنگز") ||
+            lower.contains("open bluetooth") || lower.contains("بلوٹوتھ کھولو") || lower.contains("ब्लूटूथ सेटिंग्स") -> {
+                toolManager.executeTool("open_bluetooth_settings", emptyMap(), language)
+            }
+
             // Video Scrolling Voice Commands
             lower.contains("scroll the video") || lower.contains("scroll video") ||
             lower.contains("स्क्रॉल द वीडियो") || lower.contains("स्क्रॉल वीडियो") ||
@@ -724,6 +813,63 @@ class GeminiRestService(
         list.put(JSONObject().apply {
             put("name", "open_video_hub")
             put("description", "Open the in-app video and reels hub for viewing and voice-controlled scrolling")
+        })
+        list.put(JSONObject().apply {
+            put("name", "open_netflix")
+            put("description", "Open the Netflix streaming application or website")
+        })
+        list.put(JSONObject().apply {
+            put("name", "search_netflix")
+            put("description", "Search for movies, TV series, or shows on Netflix")
+            put("parameters", JSONObject().apply {
+                put("type", "OBJECT")
+                put("properties", JSONObject().apply {
+                    put("query", JSONObject().apply {
+                        put("type", "STRING")
+                        put("description", "Movie or show title, actor, or genre to search on Netflix")
+                    })
+                })
+                put("required", JSONArray().apply { put("query") })
+            })
+        })
+        list.put(JSONObject().apply {
+            put("name", "open_netflix_hub")
+            put("description", "Open the in-app Netflix & Entertainment streaming hub with curated categories, trending titles, and recommendations")
+        })
+        list.put(JSONObject().apply {
+            put("name", "recommend_netflix")
+            put("description", "Provide top Netflix recommendations by genre, mood, or language (e.g. Action, Sci-Fi, Crime, Urdu/Hindi dramas)")
+            put("parameters", JSONObject().apply {
+                put("type", "OBJECT")
+                put("properties", JSONObject().apply {
+                    put("genre", JSONObject().apply {
+                        put("type", "STRING")
+                        put("description", "Genre or mood (e.g. sci-fi, action, crime, urdu, comedy)")
+                    })
+                })
+            })
+        })
+        list.put(JSONObject().apply {
+            put("name", "adjust_volume")
+            put("description", "Adjust device volume up, down, or mute")
+            put("parameters", JSONObject().apply {
+                put("type", "OBJECT")
+                put("properties", JSONObject().apply {
+                    put("direction", JSONObject().apply {
+                        put("type", "STRING")
+                        put("description", "'up', 'down', or 'mute'")
+                    })
+                })
+                put("required", JSONArray().apply { put("direction") })
+            })
+        })
+        list.put(JSONObject().apply {
+            put("name", "open_wifi_settings")
+            put("description", "Open Android Wi-Fi network settings")
+        })
+        list.put(JSONObject().apply {
+            put("name", "open_bluetooth_settings")
+            put("description", "Open Android Bluetooth settings")
         })
         return list
     }

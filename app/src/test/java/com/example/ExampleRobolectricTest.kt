@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.JarvisDatabase
 import com.example.data.model.CustomCommandEntity
 import com.example.data.model.NoteEntity
+import com.example.service.ActionOrchestrationEngine
 import com.example.service.JarvisToolManager
 import com.example.service.SimpleMathParser
 import kotlinx.coroutines.runBlocking
@@ -19,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class ExampleRobolectricTest {
 
     @Test
@@ -318,4 +319,194 @@ class ExampleRobolectricTest {
         assertEquals("FEEDBACK_SUBMITTED", resSubmit.actionType)
         assertTrue(resSubmit.spokenConfirmation.contains("محفوظ"))
     }
+
+    @Test
+    fun `test action orchestration engine recognizes multilingual commands`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val toolManager = JarvisToolManager(context)
+        val engine = ActionOrchestrationEngine(context, toolManager)
+
+        assertTrue(engine.canHandleLocally("torch on"))
+        assertTrue(engine.canHandleLocally("टॉर्च चालू करो"))
+        assertTrue(engine.canHandleLocally("ٹارچ آن کرو"))
+        assertTrue(engine.canHandleLocally("battery status"))
+        assertTrue(engine.canHandleLocally("बैटरी कितनी है"))
+        assertTrue(engine.canHandleLocally("volume up"))
+        assertTrue(engine.canHandleLocally("आवाज बढ़ाओ"))
+        assertTrue(engine.canHandleLocally("open whatsapp"))
+        assertTrue(engine.canHandleLocally("यूट्यूब खोलो"))
+        assertTrue(engine.canHandleLocally("create a note meeting at 5"))
+        assertTrue(engine.canHandleLocally("नोट लिखो जरूरी काम"))
+        assertTrue(engine.canHandleLocally("remind me in 10 minutes to take medicine"))
+        assertTrue(engine.canHandleLocally("टॉर्च ऑन करो और सेटिंग्स खोलो"))
+    }
+
+    @Test
+    fun `test action orchestration engine executes single and multi-step tasks`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val toolManager = JarvisToolManager(context)
+        val engine = ActionOrchestrationEngine(context, toolManager)
+
+        // Single step: battery
+        val batteryResult = engine.orchestrateCommand("बैटरी कितनी है", "hi")
+        assertFalse(batteryResult.isError)
+        assertTrue(batteryResult.spokenConfirmation.contains("बैटरी"))
+        assertEquals("DEVICE_STATUS", batteryResult.actionType)
+
+        // Single step: note
+        val noteResult = engine.orchestrateCommand("नोट लिखो डॉक्टर अपॉइंटमेंट", "hi")
+        assertFalse(noteResult.isError)
+        assertEquals("NOTE_SAVED", noteResult.actionType)
+
+        // Multi-step compound command
+        val multiResult = engine.orchestrateCommand("बैटरी कितनी है और फिर नोट्स पढ़ो", "hi")
+        assertFalse(multiResult.isError)
+        assertEquals("MULTI_STEP_TASK", multiResult.actionType)
+        assertEquals(2, multiResult.executedTools.size)
+        assertTrue(multiResult.spokenConfirmation.contains("बैटरी"))
+    }
+
+    @Test
+    fun `test product hunter and web shopping navigation tool`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val toolManager = JarvisToolManager(context)
+        val engine = ActionOrchestrationEngine(context, toolManager)
+
+        assertTrue(engine.canHandleLocally("مجھے سستے ایئربڈز دراز پر ڈھونڈ کے دو اور ویب سائٹ پر لے جاؤ"))
+        assertTrue(engine.canHandleLocally("Find wireless keyboard on Amazon"))
+        assertTrue(engine.canHandleLocally("کوئی اچھا لیپ ٹاپ ڈھونڈو"))
+
+        val huntResult = engine.orchestrateCommand("مجھے سستے ایئربڈز دراز پر ڈھونڈ کے دو", "ur")
+        assertFalse(huntResult.isError)
+        assertEquals("PRODUCT_HUNTED", huntResult.actionType)
+        assertTrue(huntResult.openProductHunter)
+        assertTrue(huntResult.huntedProductData["url"]?.toString()?.contains("daraz") == true)
+    }
+
+    @Test
+    fun `test Room database caches last 50 conversational exchanges for offline review`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = JarvisDatabase.getInstance(context)
+        val conversationDao = db.conversationDao()
+        val repo = com.example.data.repository.ConversationRepository(conversationDao)
+
+        // Clear existing cache
+        repo.clearHistory()
+        assertEquals(0, repo.getLast50Conversations().size)
+
+        // Insert 65 conversation exchanges
+        val testExchanges = (1..65).map { i ->
+            com.example.service.ChatMessageItem(
+                role = if (i % 2 == 1) "user" else "model",
+                text = "Message exchange #$i: Testing offline capability",
+                timestamp = 1000000L + i * 1000L
+            )
+        }
+        repo.cacheAll(testExchanges)
+
+        // Verify that exactly 50 messages are retained
+        val cached = repo.getLast50Conversations()
+        assertEquals(50, cached.size)
+
+        // Verify the newest message #65 is present and oldest #1 to #15 were trimmed
+        assertTrue(cached.last().text.contains("#65"))
+        assertTrue(cached.first().text.contains("#16"))
+        assertFalse(cached.any { it.text.contains("#1:") })
+
+        // Cache single message and verify trim maintenance
+        repo.cacheMessage(
+            com.example.service.ChatMessageItem(
+                role = "user",
+                text = "Message exchange #66: Newest offline query",
+                timestamp = 2000000L
+            )
+        )
+        val updatedCache = repo.getLast50Conversations()
+        assertEquals(50, updatedCache.size)
+        assertTrue(updatedCache.last().text.contains("#66"))
+    }
+
+    @Test
+    fun `test SuperpowersCatalog contains 80 authentic AI powers`() {
+        val allPowers = com.example.ui.components.SuperpowersCatalog.getAllSuperpowers()
+        assertEquals(80, allPowers.size)
+        val ids = allPowers.map { it.id }.toSet()
+        assertEquals(80, ids.size) // Verify unique IDs
+
+        // Verify representative powers across the 80 exist
+        assertTrue(allPowers.any { it.id == "currency_converter" })
+        assertTrue(allPowers.any { it.id == "password_gen" })
+        assertTrue(allPowers.any { it.id == "hydration_tracker" })
+        assertTrue(allPowers.any { it.id == "pomodoro_coach" })
+        assertTrue(allPowers.any { it.id == "box_breathing" })
+        assertTrue(allPowers.any { it.id == "jarvis_diagnostic" })
+    }
+
+    @Test
+    fun `test ExtendedSuperpowersManager executes currency, units, password, and breathing`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val toolManager = JarvisToolManager(context)
+        val spManager = toolManager.superpowersManager
+
+        // Test Currency in Urdu
+        val currencyRes = spManager.execute("currency_converter", mapOf("amount" to 100.0, "from" to "USD", "to" to "PKR"), "ur")
+        assertNotNull(currencyRes)
+        assertFalse(currencyRes!!.isError)
+        assertEquals("CURRENCY", currencyRes.actionType)
+        assertTrue(currencyRes.spokenConfirmation.contains("PKR") || currencyRes.spokenConfirmation.contains("روپے"))
+
+        // Test Password Generator in English
+        val passRes = spManager.execute("generate_secure_password", mapOf("length" to 16), "en")
+        assertNotNull(passRes)
+        assertFalse(passRes!!.isError)
+        assertEquals("SECURITY", passRes.actionType)
+        assertNotNull(passRes.data["password"])
+        assertEquals(16, passRes.data["password"].toString().length)
+
+        // Test Box Breathing in Hindi
+        val breathRes = spManager.execute("box_breathing_coach", emptyMap(), "hi")
+        assertNotNull(breathRes)
+        assertFalse(breathRes!!.isError)
+        assertEquals("WELLNESS", breathRes.actionType)
+        assertTrue(breathRes.spokenConfirmation.contains("बॉक्स ब्रीदिंग"))
+
+        // Test Diagnostic in Urdu
+        val diagRes = spManager.execute("jarvis_system_self_diagnostic", emptyMap(), "ur")
+        assertNotNull(diagRes)
+        assertFalse(diagRes!!.isError)
+        assertEquals("DIAGNOSTIC", diagRes.actionType)
+        assertTrue(diagRes.spokenConfirmation.contains("جاروس"))
+    }
+
+    @Test
+    fun `test video features intent detection for Deep Research, AMOLED Map, Aura Control, and Neural Lens`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val toolManager = JarvisToolManager(context)
+        val orchestrationEngine = ActionOrchestrationEngine(context, toolManager)
+
+        // 1. Deep Research in Hindi
+        val researchRes = orchestrationEngine.orchestrateCommand("डीप रिसर्च करो आज की न्यूज़ पर", "hi")
+        assertTrue(researchRes.openDeepResearch)
+        assertEquals("DEEP_RESEARCH", researchRes.actionType)
+        assertTrue(researchRes.spokenConfirmation.contains("डीप रिसर्च"))
+
+        // 2. AMOLED Map in English
+        val mapRes = orchestrationEngine.orchestrateCommand("open amoled map", "en")
+        assertTrue(mapRes.openAmoledMap)
+        assertEquals("AMOLED_MAP", mapRes.actionType)
+        assertTrue(mapRes.spokenConfirmation.contains("AMOLED Vector Map"))
+
+        // 3. Aura Control in Hindi
+        val auraRes = orchestrationEngine.orchestrateCommand("ऑरा कंट्रोल खोलो और ऑर्ब बदलो", "hi")
+        assertTrue(auraRes.openAuraControl)
+        assertEquals("AURA_CONTROL", auraRes.actionType)
+        assertTrue(auraRes.spokenConfirmation.contains("ऑरा कंट्रोल"))
+
+        // 4. Neural Lens in English
+        val lensRes = orchestrationEngine.orchestrateCommand("activate neural lens camera", "en")
+        assertTrue(lensRes.openAiCam)
+        assertEquals("NEURAL_LENS", lensRes.actionType)
+        assertTrue(lensRes.spokenConfirmation.contains("Neural Lens"))
+    }
 }
+

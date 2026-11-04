@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleAssistIntent(intent)
         setContent {
             MyApplicationTheme {
                 Surface(
@@ -29,5 +30,25 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAssistIntent(intent)
+    }
+
+    private fun handleAssistIntent(intent: android.content.Intent?) {
+        if (intent != null) {
+            val isAssistAction = intent.action == android.content.Intent.ACTION_ASSIST
+            val shouldStart = intent.getBooleanExtra(EXTRA_START_LISTENING, false) || isAssistAction
+            if (shouldStart) {
+                viewModel.startAssistListening()
+            }
+        }
+    }
+
+    companion object {
+        const val EXTRA_START_LISTENING = "extra_start_listening"
     }
 }

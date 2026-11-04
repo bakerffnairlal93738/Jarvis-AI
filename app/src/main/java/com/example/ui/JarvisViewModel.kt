@@ -15,7 +15,11 @@ import com.example.data.model.CustomCommandEntity
 import com.example.data.model.FeedbackEntity
 import com.example.data.model.NoteEntity
 import com.example.data.model.ReminderEntity
+import com.example.data.repository.ConversationRepository
+import com.example.data.model.HuntedProductInfo
+import com.example.data.model.ProductStoreLink
 import com.example.audio.WakeWordDetector
+import com.example.service.ActionOrchestrationEngine
 import com.example.service.ChatMessageItem
 import com.example.service.GeminiLiveService
 import com.example.service.GeminiRestService
@@ -49,13 +53,14 @@ data class JarvisUiState(
     val amplitude: Float = 0f,
     val isSpeaking: Boolean = false,
     val isMuted: Boolean = false,
+    val isConversationActive: Boolean = false,
     val isContinuousListening: Boolean = true,
     val isWakeWordEnabled: Boolean = true,
     val isWakeWordListening: Boolean = false,
     val wakeWordSensitivity: Float = 0.5f,
     val lastWakeWordSpotted: String? = null,
     val selectedLanguage: String = "auto", // "auto", "en", "ur", "pa", "hi"
-    val selectedMode: String = "LIVE", // "LIVE" or "VOICE"
+    val selectedMode: String = "UNIFIED", // Unified Gemini Live + JARVIS engine
     val selectedVoiceGender: String = "MALE", // "MALE" or "FEMALE"
     val selectedVoice: String = "Kore",
     val bargeInSensitivity: Float = 0.35f,
@@ -70,7 +75,7 @@ data class JarvisUiState(
     val selectedAiModel: String = "Gemini 2.5 Flash",
     val isVoiceOutputEnabled: Boolean = true,
     val speechVolume: Float = 1.0f,
-    val speechRate: Float = 1.0f,
+    val speechRate: Float = 1.2f,
     val speechPitch: Float = 1.05f,
     val isNoiseSuppressionEnabled: Boolean = true,
     val noiseSuppressionLevel: Float = 0.70f,
@@ -83,17 +88,36 @@ data class JarvisUiState(
     val isNotesOpen: Boolean = false,
     val isFeedbackOpen: Boolean = false,
     val isVideoHubOpen: Boolean = false,
+    val isNetflixHubOpen: Boolean = false,
+    val isAiCamOpen: Boolean = false,
+    val isTorchOn: Boolean = false,
     val activeVideoScrollTrigger: Long = 0L,
     val activeVideoDirection: String = "down",
     val feedbackList: List<FeedbackEntity> = emptyList(),
-    val feedbackSubmittedMessage: String? = null
+    val feedbackSubmittedMessage: String? = null,
+    val isProductHunterOpen: Boolean = false,
+    val activeHuntedProduct: com.example.data.model.HuntedProductInfo? = null,
+    val isDefaultAssistantSheetOpen: Boolean = false,
+    val isFeaturesHubOpen: Boolean = false,
+    val isAuraControlOpen: Boolean = false,
+    val isDeepResearchOpen: Boolean = false,
+    val isAmoledMapOpen: Boolean = false,
+    val orbType: String = "ENERGY",
+    val orbSize: Float = 185f,
+    val orbColorHue: Float = 180f,
+    val isAuraBorderMode: Boolean = false,
+    val showVoiceSpectrum: Boolean = true,
+    val launcherIdentity: String = "ARC_REACTOR",
+    val isHapticFeedbackEnabled: Boolean = true
 )
 
 class JarvisViewModel(application: Application) : AndroidViewModel(application) {
     private val tag = "JarvisViewModel"
     private val database = JarvisDatabase.getInstance(application)
+    val conversationRepository = ConversationRepository(database.conversationDao())
     private val toolManager = JarvisToolManager(application)
     private val restService = GeminiRestService(toolManager)
+    val orchestrationEngine = ActionOrchestrationEngine(application, toolManager)
 
     private val prefsManager = JarvisPreferencesManager(application)
 
@@ -128,6 +152,13 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val savedRunInBackground = prefsManager.isRunInBackgroundEnabled
         val savedMissedCallAlert = prefsManager.isMissedCallAlertEnabled
         val savedHistory = prefsManager.getConversationHistory()
+        val savedOrbType = prefsManager.orbType
+        val savedOrbSize = prefsManager.orbSize
+        val savedOrbHue = prefsManager.orbColorHue
+        val savedAuraBorder = prefsManager.isAuraBorderMode
+        val savedSpectrum = prefsManager.showVoiceSpectrum
+        val savedIdentity = prefsManager.launcherIdentity
+        val savedHaptics = prefsManager.isHapticFeedbackEnabled
 
         _uiState.update {
             it.copy(
@@ -150,8 +181,25 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 noiseSuppressionLevel = savedNoiseLevel,
                 isRunInBackgroundEnabled = savedRunInBackground,
                 isMissedCallAlertEnabled = savedMissedCallAlert,
-                messages = savedHistory
+                messages = savedHistory,
+                orbType = savedOrbType,
+                orbSize = savedOrbSize,
+                orbColorHue = savedOrbHue,
+                isAuraBorderMode = savedAuraBorder,
+                showVoiceSpectrum = savedSpectrum,
+                launcherIdentity = savedIdentity,
+                isHapticFeedbackEnabled = savedHaptics
             )
+        }
+
+        // Hydrate last 50 conversational exchanges from Room database for offline accessibility
+        viewModelScope.launch(Dispatchers.IO) {
+            val cachedHistory = conversationRepository.getLast50Conversations()
+            if (cachedHistory.isNotEmpty()) {
+                _uiState.update { it.copy(messages = cachedHistory) }
+            } else if (savedHistory.isNotEmpty()) {
+                conversationRepository.cacheAll(savedHistory)
+            }
         }
 
         if (savedRunInBackground || savedMissedCallAlert) {
@@ -195,6 +243,18 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 viewModelScope.launch(Dispatchers.Main) {
                     _uiState.update { it.copy(isVideoHubOpen = true) }
                 }
+            }
+
+            override fun onOpenNetflixHub() {
+                viewModelScope.launch(Dispatchers.Main) {
+                    _uiState.update { it.copy(isNetflixHubOpen = true) }
+                }
+            }
+        }
+
+        toolManager.onTorchChanged = { isOn ->
+            viewModelScope.launch(Dispatchers.Main) {
+                _uiState.update { it.copy(isTorchOn = isOn) }
             }
         }
 
@@ -256,7 +316,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     val badge = if (text.startsWith("[ACTION]")) text.removePrefix("[ACTION] ").trim() else null
                     currentList.add(ChatMessageItem(role = role, text = text, actionBadge = badge))
                     _uiState.update { it.copy(messages = currentList) }
-                    prefsManager.saveConversationHistory(currentList)
+                    persistMessages(currentList)
                 }
             },
             onStatusChanged = { connState ->
@@ -346,57 +406,65 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Start/Stop primary conversation flow based on selectedMode ("LIVE" vs "VOICE").
+     * Start/Stop primary hands-free conversation session (Unified Gemini Live + JARVIS).
+     * Single tap starts continuous hands-free dialogue.
+     * Another tap on the red stop button ends the session.
      */
-    fun toggleLiveSession() {
+    fun toggleConversationSession() {
         val currentState = _uiState.value
         if (currentState.isSpeaking) {
             handleBargeIn()
             return
         }
 
-        if (currentState.status == AssistantStatus.LISTENING || currentState.status == AssistantStatus.CONNECTING) {
-            stopSession()
+        if (currentState.isConversationActive || currentState.status == AssistantStatus.LISTENING || currentState.status == AssistantStatus.CONNECTING) {
+            stopConversationSession()
         } else {
-            startSession()
+            startConversationSession()
         }
     }
 
-    private fun startSession() {
+    // Keep toggleLiveSession as an alias for UI callers
+    fun toggleLiveSession() {
+        toggleConversationSession()
+    }
+
+    fun startAssistListening() {
+        if (!_uiState.value.isConversationActive) {
+            startConversationSession()
+        }
+    }
+
+    fun startConversationSession() {
         wakeWordDetector?.pauseSpotting()
-        val mode = _uiState.value.selectedMode
-        val key = _uiState.value.apiKey
-
-        if (mode == "LIVE") {
-            _uiState.update { it.copy(status = AssistantStatus.CONNECTING) }
-            liveService?.setVoice(_uiState.value.selectedVoice)
-            liveService?.connect(key, viewModelScope)
-            audioRecorder?.startRecording(viewModelScope)
-            _uiState.update { it.copy(status = AssistantStatus.LISTENING) }
-        } else {
-            // Conversational Voice mode: start SpeechRecognizer
-            speechRecognizerHelper?.setLanguage(_uiState.value.selectedLanguage)
-            speechRecognizerHelper?.startListening()
-            _uiState.update { it.copy(status = AssistantStatus.LISTENING) }
-        }
+        _uiState.update { it.copy(isConversationActive = true, status = AssistantStatus.LISTENING) }
+        speechRecognizerHelper?.isContinuousMode = true
+        speechRecognizerHelper?.setLanguage(_uiState.value.selectedLanguage)
+        speechRecognizerHelper?.startListening()
     }
 
-    fun stopSession() {
-        audioRecorder?.stopRecording()
-        speechRecognizerHelper?.stopListening()
-        liveService?.disconnect()
-        audioPlayer?.stopPlayback()
+    fun stopConversationSession() {
         _uiState.update {
             it.copy(
+                isConversationActive = false,
                 status = AssistantStatus.READY,
                 isSpeaking = false,
                 amplitude = 0f,
                 liveUserSpeech = ""
             )
         }
+        speechRecognizerHelper?.isContinuousMode = false
+        speechRecognizerHelper?.stopListening()
+        audioRecorder?.stopRecording()
+        liveService?.disconnect()
+        audioPlayer?.stopPlayback()
         if (_uiState.value.isWakeWordEnabled) {
             wakeWordDetector?.resumeSpotting()
         }
+    }
+
+    fun stopSession() {
+        stopConversationSession()
     }
 
     /**
@@ -413,30 +481,33 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         viewModelScope.launch {
-            delay(400)
-            if (_uiState.value.selectedMode == "LIVE") {
+            delay(300)
+            if (_uiState.value.isConversationActive) {
                 _uiState.update { it.copy(status = AssistantStatus.LISTENING) }
+                speechRecognizerHelper?.isContinuousMode = true
+                speechRecognizerHelper?.startListening()
             } else {
-                if (_uiState.value.isContinuousListening) {
-                    speechRecognizerHelper?.startListening()
-                } else {
-                    _uiState.update { it.copy(status = AssistantStatus.READY) }
-                    if (_uiState.value.isWakeWordEnabled) {
-                        wakeWordDetector?.resumeSpotting()
-                    }
+                _uiState.update { it.copy(status = AssistantStatus.READY) }
+                if (_uiState.value.isWakeWordEnabled) {
+                    wakeWordDetector?.resumeSpotting()
                 }
             }
         }
     }
 
     private fun handlePlaybackEnded() {
-        if (_uiState.value.selectedMode == "VOICE" && _uiState.value.isContinuousListening) {
+        if (_uiState.value.isConversationActive) {
+            // Keep the hands-free conversation active! Automatically resume listening
+            _uiState.update { it.copy(status = AssistantStatus.LISTENING, isSpeaking = false) }
             viewModelScope.launch {
-                delay(600)
-                speechRecognizerHelper?.startListening()
+                delay(350L) // Breather delay so mic doesn't capture speaker echo
+                if (_uiState.value.isConversationActive) {
+                    speechRecognizerHelper?.isContinuousMode = true
+                    speechRecognizerHelper?.startListening()
+                }
             }
         } else {
-            _uiState.update { it.copy(status = AssistantStatus.READY) }
+            _uiState.update { it.copy(status = AssistantStatus.READY, isSpeaking = false) }
             if (_uiState.value.isWakeWordEnabled) {
                 wakeWordDetector?.resumeSpotting()
             }
@@ -444,8 +515,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Complete voice pipeline:
-     * User speech → Recognized text → Gemini API → Gemini Response displayed → Spoken aloud through speakers.
+     * Complete action pipeline:
+     * User speech/text → ActionOrchestrationEngine local execution OR Gemini API → Visual confirmation + Spoken aloud through speakers.
      */
     fun processUserPrompt(prompt: String) {
         if (prompt.isBlank()) return
@@ -457,59 +528,81 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 messages = userMessages
             )
         }
-        prefsManager.saveConversationHistory(userMessages)
+        persistMessages(userMessages)
 
         viewModelScope.launch {
-            val key = _uiState.value.apiKey
-            val result = restService.sendMessage(
-                userPrompt = prompt,
-                apiKey = key,
-                voiceName = _uiState.value.selectedVoice,
-                modelPersona = _uiState.value.selectedModelPersona,
-                language = _uiState.value.selectedLanguage
-            )
+            val currentLang = _uiState.value.selectedLanguage
 
-            if (result.isError) {
-                val errMessages = _uiState.value.messages + ChatMessageItem(role = "model", text = result.replyText)
-                _uiState.update {
-                    it.copy(
-                        status = AssistantStatus.ERROR,
-                        errorMessage = result.replyText,
-                        messages = errMessages
-                    )
+            // 1. Direct local task execution via ActionOrchestrationEngine (Instant, Verified, Offline-Safe)
+            if (orchestrationEngine.canHandleLocally(prompt)) {
+                val orchResult = orchestrationEngine.orchestrateCommand(prompt, currentLang)
+
+                // Sync UI state with executed action effects
+                if (orchResult.torchState != null) {
+                    _uiState.update { it.copy(isTorchOn = orchResult.torchState) }
                 }
-                prefsManager.saveConversationHistory(errMessages)
-            } else {
-                if (result.actionSummary?.contains("Voice Gender:") == true) {
-                    val g = if (result.actionSummary.contains("Female")) "FEMALE" else "MALE"
-                    setVoiceGender(g, speakConfirmation = false)
+                if (orchResult.voiceGender != null) {
+                    setVoiceGender(orchResult.voiceGender, speakConfirmation = false)
                 }
-                if (result.actionSummary?.contains("Language:") == true) {
-                    val code = result.actionSummary.substringAfter("Language:").trim()
-                    setLanguage(code, speakConfirmation = false)
+                if (orchResult.languageCode != null) {
+                    setLanguage(orchResult.languageCode, speakConfirmation = false)
                 }
-                if (result.actionSummary?.contains("FEEDBACK_FORM", ignoreCase = true) == true ||
-                    result.actionSummary?.contains("OPEN_FEEDBACK", ignoreCase = true) == true) {
-                    openFeedback(true)
-                } else if (result.actionSummary?.contains("FEEDBACK_SUBMITTED", ignoreCase = true) == true ||
-                           result.actionSummary?.contains("Feedback Recorded", ignoreCase = true) == true) {
-                    _uiState.update { it.copy(feedbackSubmittedMessage = "Thank you! Your feedback has been received.") }
-                } else if (result.actionSummary?.contains("FEEDBACK", ignoreCase = true) == true) {
-                    openFeedback(true)
-                }
-                if (result.actionSummary?.contains("OPEN_VIDEO_HUB", ignoreCase = true) == true ||
-                    result.actionSummary?.contains("VIDEO_HUB_OPENED", ignoreCase = true) == true) {
+                if (orchResult.openVideoHub) {
                     openVideoHub(true)
                 }
-                if (result.actionSummary?.contains("SCROLL_VIDEO", ignoreCase = true) == true) {
-                    val dir = if (result.actionSummary.contains("UP", ignoreCase = true)) "up" else "down"
-                    _uiState.update { it.copy(activeVideoScrollTrigger = System.currentTimeMillis(), activeVideoDirection = dir) }
+                if (orchResult.openNetflixHub) {
+                    openNetflixHub(true)
+                }
+                if (orchResult.openFeedback) {
+                    openFeedback(true)
+                }
+                if (orchResult.openDeepResearch) {
+                    openDeepResearch(true)
+                }
+                if (orchResult.openAmoledMap) {
+                    openAmoledMap(true)
+                }
+                if (orchResult.openAuraControl) {
+                    openAuraControl(true)
+                }
+                if (orchResult.openAiCam) {
+                    openAiCam(true)
+                }
+                if (orchResult.openProductHunter || orchResult.actionType == "PRODUCT_HUNTED") {
+                    val q = orchResult.huntedProductData["query"]?.toString() ?: prompt
+                    val s = orchResult.huntedProductData["site"]?.toString() ?: "Store"
+                    val u = orchResult.huntedProductData["url"]?.toString() ?: ""
+                    val amz = orchResult.huntedProductData["amazonUrl"]?.toString() ?: ""
+                    val drz = orchResult.huntedProductData["darazUrl"]?.toString() ?: ""
+                    val ali = orchResult.huntedProductData["aliExpressUrl"]?.toString() ?: ""
+                    val ggl = orchResult.huntedProductData["googleShoppingUrl"]?.toString() ?: ""
+                    val eb = orchResult.huntedProductData["ebayUrl"]?.toString() ?: ""
+
+                    val alternatives = listOf(
+                        ProductStoreLink("Daraz", drz),
+                        ProductStoreLink("Amazon", amz),
+                        ProductStoreLink("AliExpress", ali),
+                        ProductStoreLink("Google Shopping", ggl),
+                        ProductStoreLink("eBay", eb)
+                    ).filter { it.url.isNotBlank() }
+
+                    _uiState.update {
+                        it.copy(
+                            isProductHunterOpen = true,
+                            activeHuntedProduct = HuntedProductInfo(
+                                query = q,
+                                selectedStore = s,
+                                storeUrl = u,
+                                alternativeStores = alternatives
+                            )
+                        )
+                    }
                 }
 
                 val finalMessages = _uiState.value.messages + ChatMessageItem(
                     role = "model",
-                    text = result.replyText,
-                    actionBadge = result.actionSummary
+                    text = orchResult.spokenConfirmation,
+                    actionBadge = orchResult.displayMessage
                 )
                 _uiState.update {
                     it.copy(
@@ -517,13 +610,86 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         messages = finalMessages
                     )
                 }
-                prefsManager.saveConversationHistory(finalMessages)
+                persistMessages(finalMessages)
 
-                // VERY IMPORTANT: Speak response out loud through device speakers with live waveform!
                 audioPlayer?.setLanguage(_uiState.value.selectedLanguage)
-                audioPlayer?.speakResponse(result.replyText, viewModelScope)
+                audioPlayer?.speakResponse(orchResult.spokenConfirmation, viewModelScope)
+                return@launch
             }
+
+            // 2. Generative dialogue: Call Gemini API if API key is configured
+            val key = _uiState.value.apiKey
+            if (key.isNotBlank()) {
+                val result = restService.sendMessage(
+                    userPrompt = prompt,
+                    apiKey = key,
+                    voiceName = _uiState.value.selectedVoice,
+                    modelPersona = _uiState.value.selectedModelPersona,
+                    language = currentLang
+                )
+
+                if (!result.isError) {
+                    if (result.actionSummary?.contains("Voice Gender:") == true) {
+                        val g = if (result.actionSummary.contains("Female")) "FEMALE" else "MALE"
+                        setVoiceGender(g, speakConfirmation = false)
+                    }
+                    if (result.actionSummary?.contains("Language:") == true) {
+                        val code = result.actionSummary.substringAfter("Language:").trim()
+                        setLanguage(code, speakConfirmation = false)
+                    }
+                    if (result.actionSummary?.contains("FEEDBACK", ignoreCase = true) == true) {
+                        openFeedback(true)
+                    }
+                    if (result.actionSummary?.contains("OPEN_VIDEO_HUB", ignoreCase = true) == true ||
+                        result.actionSummary?.contains("VIDEO_HUB_OPENED", ignoreCase = true) == true) {
+                        openVideoHub(true)
+                    }
+                    if (result.actionSummary?.contains("SCROLL_VIDEO", ignoreCase = true) == true) {
+                        val dir = if (result.actionSummary.contains("UP", ignoreCase = true)) "up" else "down"
+                        _uiState.update { it.copy(activeVideoScrollTrigger = System.currentTimeMillis(), activeVideoDirection = dir) }
+                    }
+
+                    val finalMessages = _uiState.value.messages + ChatMessageItem(
+                        role = "model",
+                        text = result.replyText,
+                        actionBadge = result.actionSummary
+                    )
+                    _uiState.update {
+                        it.copy(
+                            status = AssistantStatus.SPEAKING,
+                            messages = finalMessages
+                        )
+                    }
+                    persistMessages(finalMessages)
+
+                    audioPlayer?.setLanguage(_uiState.value.selectedLanguage)
+                    audioPlayer?.speakResponse(result.replyText, viewModelScope)
+                    return@launch
+                }
+            }
+
+            // 3. Fallback to ActionOrchestrationEngine (handles offline assistant responses, capabilities, etc.)
+            val fallbackResult = orchestrationEngine.orchestrateCommand(prompt, currentLang)
+            val finalMessages = _uiState.value.messages + ChatMessageItem(
+                role = "model",
+                text = fallbackResult.spokenConfirmation,
+                actionBadge = fallbackResult.displayMessage
+            )
+            _uiState.update {
+                it.copy(
+                    status = AssistantStatus.SPEAKING,
+                    messages = finalMessages
+                )
+            }
+            persistMessages(finalMessages)
+
+            audioPlayer?.setLanguage(_uiState.value.selectedLanguage)
+            audioPlayer?.speakResponse(fallbackResult.spokenConfirmation, viewModelScope)
         }
+    }
+
+    fun executeTextCommand(command: String) {
+        processUserPrompt(command)
     }
 
     fun setModelPersona(persona: String) {
@@ -555,6 +721,144 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(speechPitch = pitch) }
         audioPlayer?.setSpeechPitch(pitch)
         prefsManager.speechPitch = pitch
+    }
+
+    fun cycleSpeechRate() {
+        val current = _uiState.value.speechRate
+        val next = when {
+            current < 1.1f -> 1.25f
+            current < 1.4f -> 1.5f
+            else -> 1.0f
+        }
+        setSpeechRate(next)
+    }
+
+    fun openAiCam(open: Boolean) {
+        _uiState.update { it.copy(isAiCamOpen = open) }
+    }
+
+    fun toggleTorch() {
+        val next = !_uiState.value.isTorchOn
+        viewModelScope.launch {
+            toolManager.toggleFlashlight(next, _uiState.value.selectedLanguage)
+            _uiState.update { it.copy(isTorchOn = next) }
+        }
+    }
+
+    fun openProductHunter(open: Boolean) {
+        _uiState.update { it.copy(isProductHunterOpen = open) }
+    }
+
+    fun openDefaultAssistantSheet(open: Boolean) {
+        _uiState.update { it.copy(isDefaultAssistantSheetOpen = open) }
+    }
+
+    fun openFeaturesHub(open: Boolean) {
+        _uiState.update { it.copy(isFeaturesHubOpen = open) }
+    }
+
+    fun openAuraControl(open: Boolean) {
+        _uiState.update { it.copy(isAuraControlOpen = open) }
+    }
+
+    fun openDeepResearch(open: Boolean) {
+        _uiState.update { it.copy(isDeepResearchOpen = open) }
+    }
+
+    fun openAmoledMap(open: Boolean) {
+        _uiState.update { it.copy(isAmoledMapOpen = open) }
+    }
+
+    fun updateAuraSettings(
+        orbType: String,
+        orbSize: Float,
+        colorHue: Float,
+        auraBorder: Boolean,
+        spectrum: Boolean,
+        identity: String,
+        haptics: Boolean
+    ) {
+        prefsManager.orbType = orbType
+        prefsManager.orbSize = orbSize
+        prefsManager.orbColorHue = colorHue
+        prefsManager.isAuraBorderMode = auraBorder
+        prefsManager.showVoiceSpectrum = spectrum
+        prefsManager.launcherIdentity = identity
+        prefsManager.isHapticFeedbackEnabled = haptics
+
+        _uiState.update {
+            it.copy(
+                orbType = orbType,
+                orbSize = orbSize,
+                orbColorHue = colorHue,
+                isAuraBorderMode = auraBorder,
+                showVoiceSpectrum = spectrum,
+                launcherIdentity = identity,
+                isHapticFeedbackEnabled = haptics,
+                errorMessage = "Aura customization saved successfully!"
+            )
+        }
+    }
+
+    fun huntAndNavigateProduct(product: String, preferredStore: String? = null) {
+        viewModelScope.launch {
+            val currentLang = _uiState.value.selectedLanguage
+            val args = mutableMapOf<String, Any?>("product" to product, "navigate" to true)
+            if (!preferredStore.isNullOrBlank()) {
+                args["website"] = preferredStore
+            }
+            val res = toolManager.executeTool("search_and_navigate_product", args, currentLang)
+
+            val q = res.data["query"]?.toString() ?: product
+            val s = res.data["site"]?.toString() ?: (preferredStore ?: "Store")
+            val u = res.data["url"]?.toString() ?: ""
+            val amz = res.data["amazonUrl"]?.toString() ?: ""
+            val drz = res.data["darazUrl"]?.toString() ?: ""
+            val ali = res.data["aliExpressUrl"]?.toString() ?: ""
+            val ggl = res.data["googleShoppingUrl"]?.toString() ?: ""
+            val eb = res.data["ebayUrl"]?.toString() ?: ""
+
+            val alternatives = listOf(
+                ProductStoreLink("Daraz", drz),
+                ProductStoreLink("Amazon", amz),
+                ProductStoreLink("AliExpress", ali),
+                ProductStoreLink("Google Shopping", ggl),
+                ProductStoreLink("eBay", eb)
+            ).filter { it.url.isNotBlank() }
+
+            val finalMessages = _uiState.value.messages + ChatMessageItem(
+                role = "model",
+                text = res.spokenConfirmation,
+                actionBadge = res.displayMessage
+            )
+
+            _uiState.update {
+                it.copy(
+                    isProductHunterOpen = true,
+                    activeHuntedProduct = HuntedProductInfo(
+                        query = q,
+                        selectedStore = s,
+                        storeUrl = u,
+                        alternativeStores = alternatives
+                    ),
+                    messages = finalMessages,
+                    status = AssistantStatus.SPEAKING
+                )
+            }
+            persistMessages(finalMessages)
+
+            audioPlayer?.setLanguage(currentLang)
+            audioPlayer?.speakResponse(res.spokenConfirmation, viewModelScope)
+        }
+    }
+
+    fun commitCurrentSpeech() {
+        val text = _uiState.value.liveUserSpeech.trim()
+        if (text.isNotBlank()) {
+            _uiState.update { it.copy(liveUserSpeech = "") }
+            speechRecognizerHelper?.stopListening()
+            processUserPrompt(text)
+        }
     }
 
     fun stopSpeaking() {
@@ -870,9 +1174,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update {
                 it.copy(
                     lastWakeWordSpotted = wakeWord,
+                    isConversationActive = true,
                     status = AssistantStatus.LISTENING
                 )
             }
+            speechRecognizerHelper?.isContinuousMode = true
 
             if (!trailingCommand.isNullOrBlank()) {
                 // Immediate hands-free command in one breath
@@ -890,16 +1196,27 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update {
                     it.copy(messages = currentMessages, status = AssistantStatus.SPEAKING)
                 }
-                prefsManager.saveConversationHistory(currentMessages)
+                persistMessages(currentMessages)
                 audioPlayer?.setLanguage(_uiState.value.selectedLanguage)
                 audioPlayer?.speakResponse(greeting, viewModelScope)
             }
         }
     }
 
+    private fun persistMessages(messages: List<ChatMessageItem>) {
+        val last50 = messages.takeLast(50)
+        prefsManager.saveConversationHistory(last50)
+        viewModelScope.launch(Dispatchers.IO) {
+            conversationRepository.cacheAll(last50)
+        }
+    }
+
     fun clearConversationHistory() {
         _uiState.update { it.copy(messages = emptyList()) }
         prefsManager.clearConversationHistory()
+        viewModelScope.launch(Dispatchers.IO) {
+            conversationRepository.clearHistory()
+        }
     }
 
     fun openVideoHub(open: Boolean) {
@@ -932,6 +1249,22 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openAnyApp(appName: String) {
         processUserPrompt("$appName खोलो")
+    }
+
+    fun openNetflixHub(open: Boolean) {
+        _uiState.update { it.copy(isNetflixHubOpen = open) }
+    }
+
+    fun searchNetflix(query: String) {
+        viewModelScope.launch {
+            toolManager.executeTool("search_netflix", mapOf("query" to query), _uiState.value.selectedLanguage)
+        }
+    }
+
+    fun openNetflixApp() {
+        viewModelScope.launch {
+            toolManager.executeTool("open_netflix", emptyMap(), _uiState.value.selectedLanguage)
+        }
     }
 
     override fun onCleared() {

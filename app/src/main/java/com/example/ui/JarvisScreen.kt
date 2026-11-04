@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,16 +29,37 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Feedback
+import androidx.compose.material.icons.filled.FlashlightOff
+import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Bolt
+import com.example.ui.components.DefaultAssistantSheet
+import com.example.ui.components.ProductHunterSheet
+import com.example.ui.components.FeaturesHubSheet
+import com.example.ui.components.AuraControlSheet
+import com.example.ui.components.DeepResearchSheet
+import com.example.ui.components.AmoledMapSheet
+import com.example.ui.components.QuickDirectivesGrid
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,11 +88,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.ui.components.AiCamSheet
 import com.example.ui.components.ArcReactorOrb
 import com.example.ui.components.AudioWaveformVisualizer
 import com.example.ui.components.ControlsDeck
 import com.example.ui.components.CustomCommandsSheet
 import com.example.ui.components.FeedbackSheet
+import com.example.ui.components.NetflixHubSheet
 import com.example.ui.components.NotesRemindersSheet
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.TermuxSheet
@@ -145,9 +169,17 @@ fun JarvisScreen(
     }
 
     val activity = context as? Activity
-    val anySheetOpen = uiState.isSettingsOpen || uiState.isCommandsOpen || uiState.isNotesOpen || uiState.isTermuxSheetOpen || uiState.isFeedbackOpen || uiState.isVideoHubOpen
+    val anySheetOpen = uiState.isSettingsOpen || uiState.isCommandsOpen || uiState.isNotesOpen || uiState.isTermuxSheetOpen || uiState.isFeedbackOpen || uiState.isVideoHubOpen || uiState.isAiCamOpen || uiState.isNetflixHubOpen || uiState.isProductHunterOpen || uiState.isDefaultAssistantSheetOpen || uiState.isFeaturesHubOpen || uiState.isAuraControlOpen || uiState.isDeepResearchOpen || uiState.isAmoledMapOpen
 
     BackHandler(enabled = anySheetOpen) {
+        if (uiState.isAuraControlOpen) viewModel.openAuraControl(false)
+        if (uiState.isDeepResearchOpen) viewModel.openDeepResearch(false)
+        if (uiState.isAmoledMapOpen) viewModel.openAmoledMap(false)
+        if (uiState.isFeaturesHubOpen) viewModel.openFeaturesHub(false)
+        if (uiState.isDefaultAssistantSheetOpen) viewModel.openDefaultAssistantSheet(false)
+        if (uiState.isProductHunterOpen) viewModel.openProductHunter(false)
+        if (uiState.isNetflixHubOpen) viewModel.openNetflixHub(false)
+        if (uiState.isAiCamOpen) viewModel.openAiCam(false)
         if (uiState.isSettingsOpen) viewModel.openSettings(false)
         if (uiState.isCommandsOpen) viewModel.openCommands(false)
         if (uiState.isNotesOpen) viewModel.openNotes(false)
@@ -158,6 +190,14 @@ fun JarvisScreen(
 
     val handleBackNavigation: () -> Unit = {
         if (anySheetOpen) {
+            viewModel.openAuraControl(false)
+            viewModel.openDeepResearch(false)
+            viewModel.openAmoledMap(false)
+            viewModel.openFeaturesHub(false)
+            viewModel.openDefaultAssistantSheet(false)
+            viewModel.openProductHunter(false)
+            viewModel.openNetflixHub(false)
+            viewModel.openAiCam(false)
             viewModel.openSettings(false)
             viewModel.openCommands(false)
             viewModel.openNotes(false)
@@ -181,18 +221,26 @@ fun JarvisScreen(
                 .background(JarvisObsidian),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top HUD Bar with Back Button on Left and Settings on Right
+            // Top HUD Bar with Back Button on Left and AI Cam + Settings on Right
             TopHudBar(
                 status = uiState.status,
                 voiceName = uiState.selectedVoice,
                 modelPersona = uiState.selectedModelPersona,
                 onBack = handleBackNavigation,
+                onOpenAiCam = { viewModel.openAiCam(true) },
                 onOpenSettings = { viewModel.openSettings(true) }
             )
 
-            // Quick Action Strip (Termux, Video Hub, Notes, Commands, Feedback)
+            // Quick Action Strip (80 AI Features, Power Button Assistant, AI Shopping, AI Cam, Torch, Netflix, Termux, Video Hub, Notes, Commands, Feedback)
             QuickHudStrip(
                 isTermuxRunning = uiState.termuxState.isRunning,
+                isTorchOn = uiState.isTorchOn,
+                onOpenFeaturesHub = { viewModel.openFeaturesHub(true) },
+                onOpenDefaultAssistant = { viewModel.openDefaultAssistantSheet(true) },
+                onOpenProductHunter = { viewModel.openProductHunter(true) },
+                onOpenAiCam = { viewModel.openAiCam(true) },
+                onToggleTorch = { viewModel.toggleTorch() },
+                onOpenNetflixHub = { viewModel.openNetflixHub(true) },
                 onOpenTermux = { viewModel.openTermuxSheet(true) },
                 onOpenVideoHub = { viewModel.openVideoHub(true) },
                 onOpenNotes = { viewModel.openNotes(true) },
@@ -202,37 +250,69 @@ fun JarvisScreen(
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            // Upper Center: Arc Reactor & Real-Time Waveform
+            // Scrollable Main Body (Prevents vertical clipping and allows smooth browsing)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Assistant Greeting Header
+                Text(
+                    text = when (uiState.selectedLanguage) {
+                        "hi" -> "नमस्ते, बॉस!"
+                        "ur" -> "السلام علیکم، باس!"
+                        else -> "Hello, Boss"
+                    },
+                    color = JarvisTextPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 0.5.sp
+                )
+                Text(
+                    text = when (uiState.selectedLanguage) {
+                        "hi" -> "मैं आपकी क्या मदद कर सकता हूँ?"
+                        "ur" -> "آج میں آپ کی کیا مدد کر سکتا ہوں؟"
+                        else -> "How can I assist you today?"
+                    },
+                    color = JarvisTextSecondary,
+                    fontSize = 11.5.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Arc Reactor Interactive Orb
                 ArcReactorOrb(
                     status = uiState.status,
                     amplitude = uiState.amplitude,
                     isSpeaking = uiState.isSpeaking,
-                    size = 185.dp,
+                    orbType = uiState.orbType,
+                    colorHue = uiState.orbColorHue,
+                    size = 175.dp,
                     onClick = {
                         if (!hasMicPermission) {
                             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         } else {
-                            viewModel.toggleLiveSession()
+                            viewModel.toggleConversationSession()
                         }
                     }
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 // Status Label
                 StatusDisplayLabel(
                     status = uiState.status,
-                    isHindi = uiState.selectedLanguage == "hi"
+                    isHindi = uiState.selectedLanguage == "hi",
+                    isConversationActive = uiState.isConversationActive,
+                    language = uiState.selectedLanguage
                 )
 
                 if (uiState.isWakeWordEnabled && uiState.status == AssistantStatus.READY) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -263,37 +343,59 @@ fun JarvisScreen(
                     }
                 }
 
+                if (uiState.showVoiceSpectrum) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    AudioWaveformVisualizer(
+                        amplitude = uiState.amplitude,
+                        isActive = uiState.status == AssistantStatus.LISTENING || uiState.status == AssistantStatus.SPEAKING,
+                        isSpeaking = uiState.isSpeaking,
+                        height = 28.dp
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Real-time audio waveform visualizer
-                AudioWaveformVisualizer(
-                    amplitude = uiState.amplitude,
-                    isActive = uiState.status == AssistantStatus.LISTENING || uiState.status == AssistantStatus.SPEAKING,
-                    isSpeaking = uiState.isSpeaking,
-                    height = 34.dp
+                // 4-Card Quick Directives Grid (Matching Myra AI Video Showcase)
+                QuickDirectivesGrid(
+                    isVoiceActive = uiState.status == AssistantStatus.LISTENING || uiState.isConversationActive,
+                    onToggleVoiceMode = {
+                        if (!hasMicPermission) {
+                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            viewModel.toggleConversationSession()
+                        }
+                    },
+                    onOpenNeuralLens = { viewModel.openAiCam(true) },
+                    onOpenAmoledMap = { viewModel.openAmoledMap(true) },
+                    onOpenAuraControl = { viewModel.openAuraControl(true) },
+                    onOpenDeepResearch = { viewModel.openDeepResearch(true) },
+                    onOpenProductHunter = { viewModel.openProductHunter(true) },
+                    onOpenSuperpowers = { viewModel.openFeaturesHub(true) }
                 )
+
+                // Transcripts conversation feed
+                if (uiState.messages.isNotEmpty() || uiState.liveUserSpeech.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 140.dp, max = 320.dp)
+                            .padding(horizontal = 12.dp)
+                    ) {
+                        TranscriptsView(
+                            messages = uiState.messages,
+                            liveUserSpeech = uiState.liveUserSpeech,
+                            onReplaySpeech = { text -> viewModel.replayMessageSpeech(text) },
+                            onSendNow = { viewModel.commitCurrentSpeech() },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Center: Transcripts feed
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 12.dp)
-            ) {
-                TranscriptsView(
-                    messages = uiState.messages,
-                    liveUserSpeech = uiState.liveUserSpeech,
-                    onReplaySpeech = { text -> viewModel.replayMessageSpeech(text) },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Bottom Controls Deck with Voice Input & Output controls
+            // Bottom Controls Deck: Language Selector & "Ask JARVIS anything…" text input bar
             ControlsDeck(
                 status = uiState.status,
                 isSpeaking = uiState.isSpeaking,
@@ -302,11 +404,14 @@ fun JarvisScreen(
                 selectedLanguage = uiState.selectedLanguage,
                 selectedMode = uiState.selectedMode,
                 selectedModelPersona = uiState.selectedModelPersona,
+                isConversationActive = uiState.isConversationActive,
+                speechRate = uiState.speechRate,
+                onCycleSpeechRate = { viewModel.cycleSpeechRate() },
                 onToggleLive = {
                     if (!hasMicPermission) {
                         permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     } else {
-                        viewModel.toggleLiveSession()
+                        viewModel.toggleConversationSession()
                     }
                 },
                 onStopSpeaking = { viewModel.stopSpeaking() },
@@ -317,7 +422,7 @@ fun JarvisScreen(
                 onModelPersonaChanged = { persona -> viewModel.setModelPersona(persona) },
                 onQuickCommand = { cmd -> viewModel.processUserPrompt(cmd) },
                 onOpenFeedback = { viewModel.openFeedback(true) },
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 6.dp)
             )
         }
 
@@ -396,6 +501,10 @@ fun JarvisScreen(
                     viewModel.openSettings(false)
                     viewModel.openFeedback(true)
                 },
+                onOpenDefaultAssistant = {
+                    viewModel.openSettings(false)
+                    viewModel.openDefaultAssistantSheet(true)
+                },
                 onDismiss = { viewModel.openSettings(false) }
             )
         }
@@ -468,6 +577,87 @@ fun JarvisScreen(
             )
         }
 
+        if (uiState.isAiCamOpen) {
+            AiCamSheet(
+                apiKey = uiState.apiKey,
+                selectedLanguage = uiState.selectedLanguage,
+                onSpeakResult = { text -> viewModel.replayMessageSpeech(text) },
+                onDismiss = { viewModel.openAiCam(false) }
+            )
+        }
+
+        if (uiState.isNetflixHubOpen) {
+            NetflixHubSheet(
+                isOpen = true,
+                onDismiss = { viewModel.openNetflixHub(false) },
+                onSearchNetflix = { q -> viewModel.searchNetflix(q) },
+                onOpenNetflixApp = { viewModel.openNetflixApp() },
+                onSpeakRecommendation = { text -> viewModel.replayMessageSpeech(text) }
+            )
+        }
+
+        if (uiState.isProductHunterOpen) {
+            ProductHunterSheet(
+                isOpen = true,
+                activeHuntedProduct = uiState.activeHuntedProduct,
+                selectedLanguage = uiState.selectedLanguage,
+                onHuntProduct = { product, store ->
+                    viewModel.huntAndNavigateProduct(product, store)
+                },
+                onDismiss = { viewModel.openProductHunter(false) }
+            )
+        }
+
+        if (uiState.isDefaultAssistantSheetOpen) {
+            DefaultAssistantSheet(
+                isOpen = true,
+                selectedLanguage = uiState.selectedLanguage,
+                onDismiss = { viewModel.openDefaultAssistantSheet(false) }
+            )
+        }
+
+        if (uiState.isFeaturesHubOpen) {
+            FeaturesHubSheet(
+                isOpen = true,
+                selectedLanguage = uiState.selectedLanguage,
+                onExecuteFeature = { cmd -> viewModel.processUserPrompt(cmd) },
+                onDismiss = { viewModel.openFeaturesHub(false) }
+            )
+        }
+
+        if (uiState.isAuraControlOpen) {
+            AuraControlSheet(
+                currentOrbType = uiState.orbType,
+                currentOrbSize = uiState.orbSize,
+                currentColorHue = uiState.orbColorHue,
+                isAuraBorderMode = uiState.isAuraBorderMode,
+                showVoiceSpectrum = uiState.showVoiceSpectrum,
+                launcherIdentity = uiState.launcherIdentity,
+                isHapticFeedbackEnabled = uiState.isHapticFeedbackEnabled,
+                onSaveAuraSettings = { orbType, orbSize, colorHue, auraBorder, spectrum, identity, haptics ->
+                    viewModel.updateAuraSettings(orbType, orbSize, colorHue, auraBorder, spectrum, identity, haptics)
+                },
+                onDismiss = { viewModel.openAuraControl(false) }
+            )
+        }
+
+        if (uiState.isDeepResearchOpen) {
+            DeepResearchSheet(
+                selectedLanguage = uiState.selectedLanguage,
+                onSpeakSummary = { summary -> viewModel.replayMessageSpeech(summary) },
+                onDismiss = { viewModel.openDeepResearch(false) }
+            )
+        }
+
+        if (uiState.isAmoledMapOpen) {
+            AmoledMapSheet(
+                onTriggerVoiceWeather = { city ->
+                    viewModel.processUserPrompt("What is the weather and radar report for $city?")
+                },
+                onDismiss = { viewModel.openAmoledMap(false) }
+            )
+        }
+
         // Permission Rationale Dialog
         if (showPermissionRationale) {
             AlertDialog(
@@ -523,6 +713,7 @@ fun TopHudBar(
     voiceName: String,
     modelPersona: String,
     onBack: () -> Unit = {},
+    onOpenAiCam: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     Row(
@@ -609,34 +800,71 @@ fun TopHudBar(
             }
         }
 
-        // RIGHT SIDE: Dedicated, High-Affordance Settings Button (Never blocked, easy to tap)
-        Surface(
-            onClick = onOpenSettings,
-            shape = RoundedCornerShape(12.dp),
-            color = JarvisCyan.copy(alpha = 0.15f),
-            border = BorderStroke(1.dp, JarvisCyan.copy(alpha = 0.6f)),
-            modifier = Modifier
-                .height(40.dp)
-                .testTag("top_settings_button")
+        // RIGHT SIDE: Two high-value feature buttons (AI CAM + SETTINGS)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            // AI Cam Scanner Button
+            Surface(
+                onClick = onOpenAiCam,
+                shape = RoundedCornerShape(12.dp),
+                color = JarvisPurple.copy(alpha = 0.18f),
+                border = BorderStroke(1.dp, JarvisPurple.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .height(40.dp)
+                    .testTag("top_ai_cam_button")
             ) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = "Settings",
-                    tint = JarvisCyan,
-                    modifier = Modifier.size(19.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "SETTINGS",
-                    color = JarvisCyan,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CameraAlt,
+                        contentDescription = "AI Camera Scanner",
+                        tint = JarvisPurple,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "AI CAM",
+                        color = JarvisPurple,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+
+            // Settings Button
+            Surface(
+                onClick = onOpenSettings,
+                shape = RoundedCornerShape(12.dp),
+                color = JarvisCyan.copy(alpha = 0.15f),
+                border = BorderStroke(1.dp, JarvisCyan.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .height(40.dp)
+                    .testTag("top_settings_button")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Settings",
+                        tint = JarvisCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "SETTINGS",
+                        color = JarvisCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
             }
         }
     }
@@ -645,6 +873,13 @@ fun TopHudBar(
 @Composable
 fun QuickHudStrip(
     isTermuxRunning: Boolean,
+    isTorchOn: Boolean = false,
+    onOpenFeaturesHub: () -> Unit = {},
+    onOpenDefaultAssistant: () -> Unit = {},
+    onOpenProductHunter: () -> Unit = {},
+    onOpenAiCam: () -> Unit = {},
+    onToggleTorch: () -> Unit = {},
+    onOpenNetflixHub: () -> Unit = {},
     onOpenTermux: () -> Unit,
     onOpenVideoHub: () -> Unit,
     onOpenNotes: () -> Unit,
@@ -660,6 +895,48 @@ fun QuickHudStrip(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        QuickPillButton(
+            icon = Icons.Default.Bolt,
+            label = "80 AI Superpowers 🚀",
+            tint = JarvisCyan,
+            testTag = "top_80_features_button",
+            onClick = onOpenFeaturesHub
+        )
+        QuickPillButton(
+            icon = Icons.Default.PowerSettingsNew,
+            label = "Power Agent ⚡",
+            tint = JarvisCyan,
+            testTag = "top_power_agent_button",
+            onClick = onOpenDefaultAssistant
+        )
+        QuickPillButton(
+            icon = Icons.Default.ShoppingBag,
+            label = "AI Shopping 🛍️",
+            tint = JarvisCyan,
+            testTag = "top_shopping_button",
+            onClick = onOpenProductHunter
+        )
+        QuickPillButton(
+            icon = Icons.Default.CameraAlt,
+            label = "AI Vision",
+            tint = JarvisPurple,
+            testTag = "top_ai_cam_pill",
+            onClick = onOpenAiCam
+        )
+        QuickPillButton(
+            icon = if (isTorchOn) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
+            label = if (isTorchOn) "Torch ON" else "Torch",
+            tint = if (isTorchOn) JarvisGold else JarvisCyanDim,
+            testTag = "top_torch_button",
+            onClick = onToggleTorch
+        )
+        QuickPillButton(
+            icon = Icons.Default.Tv,
+            label = "Netflix 🍿",
+            tint = Color(0xFFE50914),
+            testTag = "top_netflix_pill",
+            onClick = onOpenNetflixHub
+        )
         QuickPillButton(
             icon = Icons.Default.Terminal,
             label = "Termux",
@@ -738,17 +1015,44 @@ private fun QuickPillButton(
 }
 
 @Composable
-fun StatusDisplayLabel(status: AssistantStatus, isHindi: Boolean = false) {
-    val (statusText, statusColor) = when (status) {
-        AssistantStatus.READY -> (if (isHindi) "सिस्टम तैयार (READY)" else "SYSTEM READY") to JarvisStatusReady
-        AssistantStatus.CONNECTING -> (if (isHindi) "वॉयस लिंक कनेक्ट हो रहा है…" else "INITIALIZING VOICE LINK…") to JarvisCyan
-        AssistantStatus.LISTENING -> (if (isHindi) "सुन रहा हूँ… बोलिए" else "LISTENING… (SPEAK NOW)") to JarvisStatusListening
-        AssistantStatus.THINKING -> (if (isHindi) "प्रोसेसिंग… (NEURAL CORE)" else "PROCESSING NEURAL CORE…") to JarvisStatusThinking
-        AssistantStatus.SPEAKING -> (if (isHindi) "बोल रहा हूँ… (SPEAKING)" else "SPEAKING…") to JarvisStatusSpeaking
-        AssistantStatus.INTERRUPTED -> (if (isHindi) "इंटरप्टेड — सुन रहा हूँ" else "INTERRUPTED — LISTENING") to JarvisCrimson
-        AssistantStatus.DISCONNECTED -> (if (isHindi) "स्टैंडबाय मोड" else "OFFLINE / STANDBY") to Color(0xFF64748B)
-        AssistantStatus.RECONNECTING -> (if (isHindi) "री-कनेक्ट हो रहा है…" else "RECONNECTING…") to JarvisGold
-        AssistantStatus.ERROR -> (if (isHindi) "सिस्टम एरर" else "SYSTEM ALERT") to JarvisStatusError
+fun StatusDisplayLabel(
+    status: AssistantStatus,
+    isHindi: Boolean = false,
+    isConversationActive: Boolean = false,
+    language: String = "auto"
+) {
+    val (statusText, statusColor) = when {
+        isConversationActive && status == AssistantStatus.LISTENING -> {
+            when (language) {
+                "ur" -> "ہینڈز فری: آپ کی بات سن رہا ہوں…"
+                "hi" -> "हैंड्स-फ्री: सुन रहा हूँ… बोलिए"
+                else -> "HANDS-FREE: LISTENING… (SPEAK NOW)"
+            } to JarvisStatusListening
+        }
+        isConversationActive && status == AssistantStatus.SPEAKING -> {
+            when (language) {
+                "ur" -> "جواب دے رہا ہوں…"
+                "hi" -> "उत्तर दे रहा हूँ…"
+                else -> "JARVIS SPEAKING…"
+            } to JarvisStatusSpeaking
+        }
+        isConversationActive && status == AssistantStatus.THINKING -> {
+            when (language) {
+                "ur" -> "سوچ رہا ہوں…"
+                "hi" -> "प्रोसेसिंग… (न्यूरल कोर)"
+                else -> "PROCESSING INSTRUCTION…"
+            } to JarvisStatusThinking
+        }
+        status == AssistantStatus.READY -> (if (language == "ur") "سسٹم تیار (READY)" else if (isHindi) "सिस्टम तैयार (READY)" else "SYSTEM READY") to JarvisStatusReady
+        status == AssistantStatus.CONNECTING -> (if (language == "ur") "کنیکٹ ہو رہا ہے…" else if (isHindi) "वॉयस लिंक कनेक्ट हो रहा है…" else "INITIALIZING VOICE LINK…") to JarvisCyan
+        status == AssistantStatus.LISTENING -> (if (language == "ur") "سن رہا ہوں… فرمائیے" else if (isHindi) "सुन रहा हूँ… बोलिए" else "LISTENING… (SPEAK NOW)") to JarvisStatusListening
+        status == AssistantStatus.THINKING -> (if (language == "ur") "نیورل پروسیسنگ جاری ہے…" else if (isHindi) "प्रोसेसिंग… (NEURAL CORE)" else "PROCESSING NEURAL CORE…") to JarvisStatusThinking
+        status == AssistantStatus.SPEAKING -> (if (language == "ur") "بول رہا ہوں…" else if (isHindi) "बोल रहा हूँ… (SPEAKING)" else "SPEAKING…") to JarvisStatusSpeaking
+        status == AssistantStatus.INTERRUPTED -> (if (language == "ur") "انٹرپٹڈ — سن رہا ہوں" else if (isHindi) "इंटरप्टेड — सुन रहा हूँ" else "INTERRUPTED — LISTENING") to JarvisCrimson
+        status == AssistantStatus.DISCONNECTED -> (if (isHindi) "स्टैंडबाय मोड" else "OFFLINE / STANDBY") to Color(0xFF64748B)
+        status == AssistantStatus.RECONNECTING -> (if (isHindi) "री-कनेक्ट हो रहा है…" else "RECONNECTING…") to JarvisGold
+        status == AssistantStatus.ERROR -> (if (isHindi) "सिस्टम एरर" else "SYSTEM ALERT") to JarvisStatusError
+        else -> "STANDBY" to JarvisStatusReady
     }
 
     Box(

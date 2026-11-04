@@ -54,7 +54,7 @@ class AudioPlayer(
                 stopPlayback()
             }
         }
-    private var speechRate: Float = 1.0f
+    private var speechRate: Float = 1.2f
     private var speechPitch: Float = 1.05f
     private var speechVolume: Float = 1.0f
 

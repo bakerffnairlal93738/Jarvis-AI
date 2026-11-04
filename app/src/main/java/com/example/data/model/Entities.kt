@@ -42,3 +42,13 @@ data class FeedbackEntity(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "conversations")
+data class ConversationEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val role: String, // "user" or "model"
+    val text: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val actionBadge: String? = null
+)
+

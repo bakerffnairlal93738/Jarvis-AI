@@ -5,9 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.hardware.camera2.CameraManager
+import android.os.BatteryManager
+import android.content.IntentFilter
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.MediaStore
+import android.media.AudioManager
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -25,6 +29,7 @@ import java.util.TimeZone
 interface JarvisActionCallback {
     fun onScrollVideo(direction: String)
     fun onOpenVideoHub()
+    fun onOpenNetflixHub()
 }
 
 /**
@@ -37,7 +42,9 @@ class JarvisToolManager(
 ) {
     private val tag = "JarvisToolManager"
     private val db = JarvisDatabase.getInstance(context)
+    val superpowersManager = JarvisSuperpowersManager(context)
     var actionCallback: JarvisActionCallback? = null
+    var onTorchChanged: ((Boolean) -> Unit)? = null
 
     suspend fun executeTool(toolName: String, args: Map<String, Any?>, language: String = "en"): ToolExecutionResult = withContext(Dispatchers.IO) {
         val isHindi = language.lowercase().startsWith("hi")
@@ -180,12 +187,35 @@ class JarvisToolManager(
                     val title = args["title"]?.toString() ?: args["content"]?.toString() ?: "Reminder"
                     val minutes = (args["minutes"]?.toString()?.toIntOrNull() ?: 10).coerceAtLeast(1)
                     val triggerTime = System.currentTimeMillis() + (minutes * 60 * 1000L)
-                    db.reminderDao().insertReminder(
+                    val reminderId = db.reminderDao().insertReminder(
                         ReminderEntity(
                             title = title,
                             triggerTime = triggerTime
                         )
                     )
+                    try {
+                        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                        val intent = Intent(context, JarvisAlarmReceiver::class.java).apply {
+                            putExtra(JarvisAlarmReceiver.EXTRA_REMINDER_ID, reminderId)
+                            putExtra(JarvisAlarmReceiver.EXTRA_TITLE, title)
+                        }
+                        val pendingIntent = android.app.PendingIntent.getBroadcast(
+                            context,
+                            reminderId.toInt(),
+                            intent,
+                            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                        )
+                        if (alarmManager != null) {
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                                alarmManager.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+                            } else {
+                                alarmManager.setExact(android.app.AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.w(tag, "Alarm scheduling: ${e.message}")
+                    }
+
                     val spoken = if (isHindi) "$minutes मिनट में '$title' का रिमाइंडर सेट कर दिया गया है।" else "Reminder set for '$title' in $minutes minutes."
                     ToolExecutionResult(
                         spokenConfirmation = spoken,
@@ -355,6 +385,16 @@ class JarvisToolManager(
                     )
                 }
 
+                "search_and_navigate_product", "hunt_product", "find_product", "shop_product" -> {
+                    val query = args["product"]?.toString()
+                        ?: args["query"]?.toString()
+                        ?: args["name"]?.toString()
+                        ?: ""
+                    val website = args["website"]?.toString() ?: args["store"]?.toString() ?: ""
+                    val shouldNavigate = (args["navigate"]?.toString() ?: "true").toBoolean()
+                    performProductHuntAndNavigate(query, website, shouldNavigate, language)
+                }
+
                 "open_any_app", "open_app" -> {
                     val appName = args["app_name"]?.toString()
                         ?: args["name"]?.toString()
@@ -393,6 +433,7 @@ class JarvisToolManager(
                 "open_video_hub", "open_reels", "open_video" -> {
                     actionCallback?.onOpenVideoHub()
                     val isUrdu = language.lowercase().startsWith("ur")
+                    val isHindi = language.lowercase().startsWith("hi")
                     val spoken = when {
                         isHindi -> "वीडियो प्लेयर और रील्स हब खोला जा रहा है।"
                         isUrdu -> "ویڈیو پلیئر اور ریلز ہب کھولا جا رہا ہے۔"
@@ -405,7 +446,70 @@ class JarvisToolManager(
                     )
                 }
 
+                "toggle_flashlight", "turn_on_flashlight", "turn_off_flashlight", "flashlight", "torch" -> {
+                    val enabled = args["enabled"]?.toString()?.toBooleanStrictOrNull()
+                        ?: (!toolName.contains("off"))
+                    toggleFlashlight(enabled, language)
+                }
+
+                "get_battery_status", "battery_status", "battery", "device_status" -> {
+                    getBatteryStatus(language)
+                }
+
+                "open_netflix", "launch_netflix" -> {
+                    performLaunchNetflix(language)
+                }
+
+                "search_netflix", "netflix_search" -> {
+                    val query = args["query"]?.toString()
+                        ?: args["movie"]?.toString()
+                        ?: args["show"]?.toString()
+                        ?: args["title"]?.toString()
+                        ?: ""
+                    performNetflixSearch(query, language)
+                }
+
+                "open_netflix_hub", "netflix_hub", "entertainment_hub" -> {
+                    actionCallback?.onOpenNetflixHub()
+                    val isUrdu = language.lowercase().startsWith("ur")
+                    val isHindi = language.lowercase().startsWith("hi")
+                    val spoken = when {
+                        isUrdu -> "نیٹ فلکس اور انٹرٹینمنٹ ہب کھولا جا رہا ہے۔ بہترین فلموں اور سیریز کا لطف اٹھائیں۔"
+                        isHindi -> "नेटफ्लिक्स और एंटरटेनमेंट हब खोला जा रहा है। फिल्मों और शोज़ का आनंद लें।"
+                        else -> "Opening Netflix & Entertainment Hub."
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "NETFLIX_HUB_OPENED",
+                        actionType = "OPEN_NETFLIX_HUB"
+                    )
+                }
+
+                "recommend_netflix", "netflix_recommendation", "what_to_watch" -> {
+                    val genre = args["genre"]?.toString() ?: "popular"
+                    recommendNetflixTitles(genre, language)
+                }
+
+                "adjust_volume", "set_volume", "volume_control" -> {
+                    val direction = args["direction"]?.toString() ?: "up"
+                    adjustVolume(direction, language)
+                }
+
+                "open_wifi_settings", "open_wifi" -> {
+                    openDeviceSetting("wifi", language)
+                }
+
+                "open_bluetooth_settings", "open_bluetooth" -> {
+                    openDeviceSetting("bluetooth", language)
+                }
+
                 else -> {
+                    // 30 Cutting-Edge AI Superpower Features
+                    val superpowerResult = superpowersManager.execute(toolName, args, language)
+                    if (superpowerResult != null) {
+                        return@withContext superpowerResult
+                    }
+
                     // Check custom commands saved by user
                     val customCommands = db.customCommandDao().getCommandList()
                     val match = customCommands.find { it.triggerPhrase.equals(toolName, ignoreCase = true) }
@@ -433,6 +537,83 @@ class JarvisToolManager(
                 isError = true
             )
         }
+    }
+
+    private fun performProductHuntAndNavigate(
+        query: String,
+        specifiedStore: String,
+        navigateNow: Boolean,
+        language: String
+    ): ToolExecutionResult {
+        val isHindi = language.lowercase().startsWith("hi")
+        val isUrdu = language.lowercase().startsWith("ur")
+        val isPunjabi = language.lowercase().startsWith("pa")
+
+        val cleanQuery = query.trim()
+        if (cleanQuery.isBlank()) {
+            val spoken = when {
+                isUrdu -> "براہ کرم بتائیں کہ آپ کون سا پروڈکٹ ڈھونڈنا چاہتے ہیں؟"
+                isPunjabi -> "دسو کہ تسیں کہڑا پروڈکٹ لبھنا چاہندے او؟"
+                isHindi -> "कृपया बताएं कि आप कौन सा प्रोडक्ट खोजना चाहते हैं?"
+                else -> "Please specify which product you would like me to find."
+            }
+            return ToolExecutionResult(spokenConfirmation = spoken, displayMessage = "Product query missing", isError = true)
+        }
+
+        val encoded = Uri.encode(cleanQuery)
+        val lowerStore = specifiedStore.lowercase().trim()
+
+        val amazonUrl = "https://www.amazon.com/s?k=$encoded"
+        val darazUrl = "https://www.daraz.pk/catalog/?q=$encoded"
+        val aliExpressUrl = "https://www.aliexpress.com/wholesale?SearchText=$encoded"
+        val googleShoppingUrl = "https://www.google.com/search?tbm=shop&q=$encoded"
+        val ebayUrl = "https://www.ebay.com/sch/i.html?_nkw=$encoded"
+        val walmartUrl = "https://www.walmart.com/search?q=$encoded"
+
+        val (targetStoreName, targetUrl) = when {
+            lowerStore.contains("daraz") || lowerStore.contains("دراز") -> "Daraz" to darazUrl
+            lowerStore.contains("amazon") || lowerStore.contains("ایمازون") || lowerStore.contains("अमेज़न") -> "Amazon" to amazonUrl
+            lowerStore.contains("aliexpress") || lowerStore.contains("علی ایکسپریس") -> "AliExpress" to aliExpressUrl
+            lowerStore.contains("ebay") || lowerStore.contains("ای بے") -> "eBay" to ebayUrl
+            lowerStore.contains("walmart") || lowerStore.contains("وال مارٹ") -> "Walmart" to walmartUrl
+            lowerStore.contains("google") || lowerStore.contains("گوگل") -> "Google Shopping" to googleShoppingUrl
+            isUrdu || isPunjabi -> "Daraz" to darazUrl
+            isHindi -> "Amazon" to amazonUrl
+            else -> "Amazon" to amazonUrl
+        }
+
+        if (navigateNow) {
+            try {
+                openUrl(targetUrl)
+            } catch (e: Exception) {
+                Log.w(tag, "Navigation intent failed: ${e.message}")
+            }
+        }
+
+        val spoken = when {
+            isUrdu -> "میں نے '$cleanQuery' کے لیے $targetStoreName پر بہترین ڈیلز تلاش کر لی ہیں اور آپ کو براہ راست ویب سائٹ پر لے جا رہا ہوں۔"
+            isPunjabi -> "میں '$cleanQuery' لئی $targetStoreName تے لبھ لیا اے، ویب سائٹ کھول رہیا ہاں۔"
+            isHindi -> "मैंने '$cleanQuery' के लिए $targetStoreName पर सर्वश्रेष्ठ विकल्प खोज लिए हैं और आपको सीधे वेबसाइट पर ले जा रहा हूँ।"
+            else -> "I found '$cleanQuery' on $targetStoreName. Navigating you directly to the website now."
+        }
+
+        val display = "AI Hunter: \"$cleanQuery\" on $targetStoreName"
+
+        return ToolExecutionResult(
+            spokenConfirmation = spoken,
+            displayMessage = display,
+            actionType = "PRODUCT_HUNTED",
+            data = mapOf(
+                "query" to cleanQuery,
+                "site" to targetStoreName,
+                "url" to targetUrl,
+                "amazonUrl" to amazonUrl,
+                "darazUrl" to darazUrl,
+                "aliExpressUrl" to aliExpressUrl,
+                "googleShoppingUrl" to googleShoppingUrl,
+                "ebayUrl" to ebayUrl
+            )
+        )
     }
 
     private fun launchAppByName(rawName: String, language: String): ToolExecutionResult {
@@ -584,6 +765,35 @@ class JarvisToolManager(
                 val spoken = if (isHindi) "स्पॉटिफ़ाई खोला जा रहा है।" else "Opening Spotify."
                 return ToolExecutionResult(spokenConfirmation = spoken, displayMessage = "Opened Spotify", actionType = "APP_LAUNCH")
             }
+
+            appName.contains("tiktok") || appName.contains("tik tok") || appName.contains("talk") || appName.contains("टिकटॉक") || appName.contains("ٹک ٹاک") || appName.contains("that talk") -> {
+                val intent = pm.getLaunchIntentForPackage("com.zhiliaoapp.musically")
+                    ?: pm.getLaunchIntentForPackage("com.ss.android.ugc.trill")
+                if (intent != null) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                } else {
+                    openUrl("https://www.tiktok.com")
+                }
+                val spoken = if (isHindi) "टिकटॉक (TikTok) खोला जा रहा है।" else if (isUrdu) "ٹک ٹاک کھولا جا رہا ہے۔" else "Opening TikTok."
+                return ToolExecutionResult(spokenConfirmation = spoken, displayMessage = "Opened TikTok", actionType = "APP_LAUNCH")
+            }
+
+            appName.contains("snapchat") || appName.contains("स्नैपचैट") || appName.contains("سنیپ") -> {
+                val intent = pm.getLaunchIntentForPackage("com.snapchat.android")
+                if (intent != null) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                } else {
+                    openUrl("https://www.snapchat.com")
+                }
+                val spoken = if (isHindi) "स्नैपचैट खोला जा रहा है।" else if (isUrdu) "سنیپ چیٹ کھولا جا رہا ہے۔" else "Opening Snapchat."
+                return ToolExecutionResult(spokenConfirmation = spoken, displayMessage = "Opened Snapchat", actionType = "APP_LAUNCH")
+            }
+
+            appName.contains("netflix") || appName.contains("نیٹ فلکس") || appName.contains("नेटफ्लिक्स") || appName.contains("nflx") -> {
+                return performLaunchNetflix(language)
+            }
         }
 
         // Generic dynamic installed packages query
@@ -644,6 +854,10 @@ class JarvisToolManager(
         if (cleanQuery.isBlank()) {
             val spoken = if (isHindi) "आप क्या सर्च करना चाहते हैं?" else if (isUrdu) "آپ کیا تلاش کرنا چاہتے ہیں؟" else "What would you like me to search for?"
             return ToolExecutionResult(spokenConfirmation = spoken, displayMessage = "Query missing", isError = true)
+        }
+
+        if (cleanApp.contains("netflix") || cleanApp.contains("نیٹ فلکس") || cleanApp.contains("नेटफ्लिक्स") || cleanApp.contains("nflx")) {
+            return performNetflixSearch(cleanQuery, language)
         }
 
         if (cleanApp.contains("youtube") || cleanApp.contains("यूट्यूब") || cleanApp.contains("یوٹیوب") || cleanApp.contains("video") || cleanApp.contains("वीडियो")) {
@@ -940,12 +1154,218 @@ class JarvisToolManager(
         }
     }
 
-    private fun formatNumber(num: Double): String {
-        return if (num % 1.0 == 0.0) {
-            num.toLong().toString()
+    private fun formatNumber(value: Double): String {
+        return if (value == value.toLong().toDouble()) {
+            value.toLong().toString()
         } else {
-            String.format(Locale.US, "%.2f", num)
+            String.format(java.util.Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
         }
+    }
+
+    fun toggleFlashlight(enabled: Boolean, language: String): ToolExecutionResult {
+        val isHindi = language.lowercase().startsWith("hi")
+        val isUrdu = language.lowercase().startsWith("ur")
+        return try {
+            val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+            val cameraId = cameraManager?.cameraIdList?.firstOrNull()
+            if (cameraId != null) {
+                cameraManager.setTorchMode(cameraId, enabled)
+                onTorchChanged?.invoke(enabled)
+                val spoken = if (enabled) {
+                    if (isHindi) "फ्लैशलाइट चालू कर दी गई है।" else if (isUrdu) "ٹارچ آن کر دی گئی ہے۔" else "Flashlight turned on."
+                } else {
+                    if (isHindi) "फ्लैशलाइट बंद कर दी गई है।" else if (isUrdu) "ٹارچ بند کر دی گئی ہے۔" else "Flashlight turned off."
+                }
+                ToolExecutionResult(
+                    spokenConfirmation = spoken,
+                    displayMessage = if (enabled) "Torch: ON 🔦" else "Torch: OFF",
+                    actionType = "DEVICE_CONTROL",
+                    data = mapOf("torch" to enabled)
+                )
+            } else {
+                ToolExecutionResult(
+                    spokenConfirmation = if (isHindi) "फ्लैशलाइट हार्डवेयर उपलब्ध नहीं है।" else "Flashlight hardware unavailable.",
+                    displayMessage = "Torch Unavailable",
+                    isError = true
+                )
+            }
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to toggle flashlight: ${e.message}")
+            ToolExecutionResult(
+                spokenConfirmation = if (isHindi) "फ्लैशलाइट नियंत्रित नहीं की जा सकी।" else "Unable to toggle flashlight.",
+                displayMessage = "Torch Error: ${e.message}",
+                isError = true
+            )
+        }
+    }
+
+    fun getBatteryStatus(language: String): ToolExecutionResult {
+        val isHindi = language.lowercase().startsWith("hi")
+        val isUrdu = language.lowercase().startsWith("ur")
+        val ifilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        val batteryStatus: Intent? = context.registerReceiver(null, ifilter)
+        val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val pct = if (level >= 0 && scale > 0) ((level.toFloat() / scale.toFloat()) * 100).toInt() else 100
+        val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+
+        val spoken = if (isHindi) {
+            "डिवाइस की बैटरी $pct प्रतिशत है" + (if (isCharging) " और वर्तमान में चार्ज हो रही है।" else "।")
+        } else if (isUrdu) {
+            "ڈیوائس کی بیٹری $pct فیصد ہے" + (if (isCharging) " اور فی الحال چارج ہو رہی ہے۔" else "۔")
+        } else {
+            "Battery is at $pct percent" + (if (isCharging) " and currently charging." else ".")
+        }
+        return ToolExecutionResult(
+            spokenConfirmation = spoken,
+            displayMessage = "Battery: $pct%" + (if (isCharging) " ⚡ Charging" else ""),
+            actionType = "DEVICE_STATUS",
+            data = mapOf("level" to pct, "isCharging" to isCharging)
+        )
+    }
+
+    fun performLaunchNetflix(language: String): ToolExecutionResult {
+        val isHindi = language.lowercase().startsWith("hi")
+        val isUrdu = language.lowercase().startsWith("ur")
+        val pm = context.packageManager
+        val intent = pm.getLaunchIntentForPackage("com.netflix.mediaclient")
+            ?: pm.getLaunchIntentForPackage("com.netflix.ninja")
+
+        if (intent != null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } else {
+            openUrl("https://www.netflix.com")
+        }
+
+        val spoken = when {
+            isUrdu -> "نیٹ فلکس کھولا جا رہا ہے۔ بہترین فلموں اور سیریز کا لطف اٹھائیں۔"
+            isHindi -> "नेटफ्लिक्स खोला जा रहा है। फिल्मों और शोज़ का आनंद लें।"
+            else -> "Opening Netflix for you, sir. Enjoy your entertainment."
+        }
+        return ToolExecutionResult(
+            spokenConfirmation = spoken,
+            displayMessage = "Opened Netflix 🍿",
+            actionType = "APP_LAUNCH"
+        )
+    }
+
+    fun performNetflixSearch(query: String, language: String): ToolExecutionResult {
+        val isHindi = language.lowercase().startsWith("hi")
+        val isUrdu = language.lowercase().startsWith("ur")
+        val encoded = Uri.encode(query.trim())
+        val deepLinkUri = Uri.parse("nflx://www.netflix.com/search?q=$encoded")
+        val netflixIntent = Intent(Intent.ACTION_VIEW, deepLinkUri).apply {
+            setPackage("com.netflix.mediaclient")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(netflixIntent)
+        } catch (e: Exception) {
+            openUrl("https://www.netflix.com/search?q=$encoded")
+        }
+
+        val spoken = when {
+            isUrdu -> "نیٹ فلکس پر '$query' تلاش کیا جا رہا ہے۔"
+            isHindi -> "नेटफ्लिक्स पर '$query' खोजा जा रहा है।"
+            else -> "Searching Netflix for '$query'."
+        }
+        return ToolExecutionResult(
+            spokenConfirmation = spoken,
+            displayMessage = "Netflix: $query",
+            actionType = "SEARCH"
+        )
+    }
+
+    fun recommendNetflixTitles(genre: String, language: String): ToolExecutionResult {
+        val isHindi = language.lowercase().startsWith("hi")
+        val isUrdu = language.lowercase().startsWith("ur")
+        val g = genre.lowercase()
+
+        val recommendations = when {
+            g.contains("sci") || g.contains("fantasy") ->
+                listOf("Stranger Things", "DARK", "Black Mirror", "3 Body Problem")
+            g.contains("action") || g.contains("thrill") ->
+                listOf("Squid Game", "Money Heist", "Extraction 2", "The Night Agent")
+            g.contains("urdu") || g.contains("hindi") || g.contains("pakistan") || g.contains("drama") ->
+                listOf("Resurrection: Ertugrul", "Sacred Games", "Delhi Crime", "Railway Men")
+            g.contains("crime") || g.contains("mystery") ->
+                listOf("Breaking Bad", "Wednesday", "Narcos", "Mindhunter")
+            else ->
+                listOf("Stranger Things", "Wednesday", "Squid Game", "Money Heist", "Ertugrul")
+        }
+
+        val recList = recommendations.joinToString(", ")
+        val spoken = when {
+            isUrdu -> "نیٹ فلکس پر یہ شاندار ٹائٹلز تجویز کیے جا رہے ہیں: $recList۔ آپ ان میں سے کوئی بھی نام بول کر پلے کروا سکتے ہیں۔"
+            isHindi -> "नेटफ्लिक्स पर आपके लिए ये बेहतरीन सुझाव हैं: $recList। आप किसी का भी नाम बोलकर सर्च कर सकते हैं।"
+            else -> "Top Netflix recommendations for you, sir: $recList. Say any title to play or search."
+        }
+
+        return ToolExecutionResult(
+            spokenConfirmation = spoken,
+            displayMessage = "Netflix Picks: $recList",
+            actionType = "RECOMMENDATION",
+            data = mapOf("titles" to recommendations)
+        )
+    }
+
+    fun adjustVolume(direction: String, language: String): ToolExecutionResult {
+        val isHindi = language.lowercase().startsWith("hi")
+        val isUrdu = language.lowercase().startsWith("ur")
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val action = direction.lowercase()
+
+        val spoken = when {
+            action.contains("up") || action.contains("बढ़ा") || action.contains("تیز") || action.contains("زیادہ") -> {
+                am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                if (isUrdu) "آواز بڑھا دی گئی ہے۔" else if (isHindi) "वॉल्यूम बढ़ा दिया गया है।" else "Volume raised."
+            }
+            action.contains("down") || action.contains("कम") || action.contains("آہستہ") || action.contains("کم") -> {
+                am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                if (isUrdu) "آواز کم کر دی گئی ہے۔" else if (isHindi) "वॉल्यूम कम कर दिया गया है।" else "Volume lowered."
+            }
+            action.contains("mute") || action.contains("म्यूट") || action.contains("میوٹ") || action.contains("بند") -> {
+                am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
+                if (isUrdu) "آواز میوٹ کر دی گئی ہے۔" else if (isHindi) "वॉल्यूम म्यूट कर दिया गया है।" else "Audio muted."
+            }
+            else -> {
+                am?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                "Volume adjusted."
+            }
+        }
+
+        return ToolExecutionResult(
+            spokenConfirmation = spoken,
+            displayMessage = "Volume: $direction",
+            actionType = "DEVICE_CONTROL"
+        )
+    }
+
+    fun openDeviceSetting(settingType: String, language: String): ToolExecutionResult {
+        val isHindi = language.lowercase().startsWith("hi")
+        val isUrdu = language.lowercase().startsWith("ur")
+        val action = when (settingType.lowercase()) {
+            "wifi", "wi-fi", "وائی فائی" -> Settings.ACTION_WIFI_SETTINGS
+            "bluetooth", "بلوٹوتھ" -> Settings.ACTION_BLUETOOTH_SETTINGS
+            "display", "brightness", "ڈسپلے" -> Settings.ACTION_DISPLAY_SETTINGS
+            "sound", "volume", "آواز" -> Settings.ACTION_SOUND_SETTINGS
+            else -> Settings.ACTION_SETTINGS
+        }
+        val intent = Intent(action).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        try {
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+        }
+        val label = settingType.replaceFirstChar { it.uppercase() }
+        val spoken = if (isUrdu) "$label سیٹنگز کھولی جا رہی ہیں۔" else if (isHindi) "$label सेटिंग्स खोली जा रही हैं।" else "Opening $label settings."
+        return ToolExecutionResult(
+            spokenConfirmation = spoken,
+            displayMessage = "Opened $label Settings",
+            actionType = "DEVICE_CONTROL"
+        )
     }
 }
 

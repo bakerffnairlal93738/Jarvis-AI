@@ -28,9 +28,24 @@ class SpeechRecognizerHelper(
     private var speechRecognizer: SpeechRecognizer? = null
     private var isListening = false
     private var selectedLanguageCode = "en"
+    var isContinuousMode: Boolean = true
+    private var peakRmsThisUtterance: Float = 0f
+    private var restartRunnable: Runnable? = null
 
     fun setLanguage(langCode: String) {
         selectedLanguageCode = langCode
+    }
+
+    fun restartListeningWithDelay(delayMs: Long = 350L) {
+        if (!isContinuousMode) return
+        restartRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            if (isContinuousMode && !isListening) {
+                startListening()
+            }
+        }
+        restartRunnable = r
+        mainHandler.postDelayed(r, delayMs)
     }
 
     fun startListening() {
@@ -55,6 +70,10 @@ class SpeechRecognizerHelper(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                // Fast response: reduce silence wait times so speech dispatches immediately
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 850L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 750L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 850L)
 
                 when (selectedLanguageCode.lowercase()) {
                     "auto" -> {
@@ -93,6 +112,9 @@ class SpeechRecognizerHelper(
     }
 
     fun stopListening() {
+        restartRunnable?.let { mainHandler.removeCallbacks(it) }
+        restartRunnable = null
+
         if (Looper.myLooper() != Looper.getMainLooper()) {
             mainHandler.post { stopListening() }
             return
@@ -117,17 +139,22 @@ class SpeechRecognizerHelper(
     private fun createListener() = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
             isListening = true
+            peakRmsThisUtterance = 0f
             onListeningStateChanged(true)
         }
 
         override fun onBeginningOfSpeech() {
             isListening = true
+            peakRmsThisUtterance = 0f
             onListeningStateChanged(true)
         }
 
         override fun onRmsChanged(rmsdB: Float) {
             // Convert rmsdB (-2 to 10) to 0.0 .. 1.0 range
             val normalized = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+            if (normalized > peakRmsThisUtterance) {
+                peakRmsThisUtterance = normalized
+            }
             onAmplitudeChanged(normalized)
         }
 
@@ -141,6 +168,19 @@ class SpeechRecognizerHelper(
             isListening = false
             onListeningStateChanged(false)
             onAmplitudeChanged(0f)
+
+            val isRecoverable = error == 11 ||
+                error == SpeechRecognizer.ERROR_SERVER ||
+                error == SpeechRecognizer.ERROR_NO_MATCH ||
+                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                error == SpeechRecognizer.ERROR_CLIENT
+
+            if (isRecoverable && isContinuousMode) {
+                Log.d(tag, "Speech recognition transient condition ($error). Silently auto-recovering.")
+                restartListeningWithDelay(400L)
+                return
+            }
 
             val errorMsg = when (error) {
                 SpeechRecognizer.ERROR_AUDIO -> "Audio recording error"
@@ -167,8 +207,24 @@ class SpeechRecognizerHelper(
 
             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val recognizedText = matches?.firstOrNull()?.trim()
+
+            // Strict Noise Gating: Ignore background murmurs, distant chatter, and TV audio
+            // Direct speaker speaking into phone reaches peak RMS > 0.24f. Background noise typically stays < 0.20f.
+            val isBackgroundChatter = peakRmsThisUtterance < 0.22f || 
+                (peakRmsThisUtterance < 0.28f && (recognizedText == null || recognizedText.length < 6))
+            
+            if (isBackgroundChatter) {
+                Log.d(tag, "Filtered out low-amplitude ambient background noise (peak: $peakRmsThisUtterance, text: '$recognizedText')")
+                if (isContinuousMode) {
+                    restartListeningWithDelay(300L)
+                }
+                return
+            }
+
             if (!recognizedText.isNullOrBlank()) {
                 onFinalResult(recognizedText)
+            } else if (isContinuousMode) {
+                restartListeningWithDelay(350L)
             }
         }
 

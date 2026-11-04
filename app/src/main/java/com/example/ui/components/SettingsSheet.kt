@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
@@ -126,6 +127,7 @@ fun SettingsSheet(
     onTestVoice: () -> Unit,
     onSubmitFeedback: (rating: Int, category: String, comment: String) -> Unit = { _, _, _ -> },
     onOpenFeedback: () -> Unit = {},
+    onOpenDefaultAssistant: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1436,6 +1438,64 @@ fun SettingsSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            // Power Button Long-Press Default Assistant Configuration (پاور بٹن سے اسسٹنٹ)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(JarvisCardBg)
+                    .border(1.dp, JarvisCyan.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                    .padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.PowerSettingsNew,
+                        contentDescription = null,
+                        tint = JarvisCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Power Button Assistant (پاور بٹن سے جاروس)",
+                        color = JarvisCyan,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "Hold down your device Power button or Home button to summon JARVIS instantly from any app or lock screen.\nفون کا پاور بٹن دبا کر رکھنے سے جاروس فوری طور پر ایکٹیویٹ ہو کر آپ کی آواز سننے لگے گا۔",
+                    color = JarvisTextSecondary,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Button(
+                    onClick = onOpenDefaultAssistant,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = JarvisCyan,
+                        contentColor = JarvisObsidian
+                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_open_default_assistant_button")
+                ) {
+                    Text(
+                        text = "Set as Default Assistant (سیٹنگز کھولیں) ⚡",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
             // 10. AI Model & Architecture Selector (ماڈل کا انتخاب)
             Column(
                 modifier = Modifier
@@ -1553,7 +1613,7 @@ fun SettingsSheet(
 
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "All your queries, voice interactions, and assistant context are automatically preserved in device storage and stay saved across app restarts.",
+                    text = "The last 50 conversational exchanges are persistently cached in your local Room database. You can review your complete interaction history even when completely offline without an internet connection.",
                     color = JarvisTextSecondary,
                     fontSize = 11.sp
                 )

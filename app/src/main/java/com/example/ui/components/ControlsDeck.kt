@@ -17,25 +17,46 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Feedback
+import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -61,15 +82,18 @@ fun ControlsDeck(
     isMuted: Boolean,
     isVoiceOutputEnabled: Boolean,
     selectedLanguage: String,
-    selectedMode: String, // "LIVE" or "VOICE"
-    selectedModelPersona: String, // "ChatGPT-6", "JARVIS", "Gemini Live"
+    selectedMode: String = "UNIFIED", // Unified Gemini Live + JARVIS engine
+    selectedModelPersona: String = "JARVIS", // Persona
+    isConversationActive: Boolean = false,
     onToggleLive: () -> Unit,
     onStopSpeaking: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleVoiceOutput: () -> Unit,
     onLanguageSelected: (String) -> Unit,
-    onModeChanged: (String) -> Unit,
-    onModelPersonaChanged: (String) -> Unit,
+    onModeChanged: (String) -> Unit = {},
+    onModelPersonaChanged: (String) -> Unit = {},
+    speechRate: Float = 1.2f,
+    onCycleSpeechRate: () -> Unit = {},
     onQuickCommand: (String) -> Unit,
     onOpenFeedback: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -78,39 +102,14 @@ fun ControlsDeck(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // AI Model Voice Selector Pills (ChatGPT-6 highlighted)
+        // AI Model Voice Selector Pills & Speed
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // AI Assistant Core Badge
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(JarvisCardBg)
-                    .border(1.dp, JarvisCyan.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    tint = JarvisCyan,
-                    modifier = Modifier.size(13.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "JARVIS NEURAL CORE",
-                    color = JarvisCyan,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-
             // Language Selector: Auto, English, Urdu, Punjabi, Hindi
             Row(
                 modifier = Modifier
@@ -129,7 +128,7 @@ fun ControlsDeck(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Mode switch row: LIVE STREAM vs CONVERSATIONAL VOICE
+        // Unified AI Engine Badge: Gemini Live + JARVIS Combined
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -140,146 +139,121 @@ fun ControlsDeck(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(18.dp))
-                    .background(JarvisDarkNavy)
-                    .border(1.dp, JarvisCardBorder, RoundedCornerShape(18.dp))
-                    .padding(2.dp)
-            ) {
-                ModeButton(
-                    title = "वॉयस इनपुट / आउटपुट (VOICE)",
-                    selected = selectedMode == "VOICE",
-                    onClick = { onModeChanged("VOICE") }
-                )
-                ModeButton(
-                    title = "लाइव ऑडियो (LIVE 24kHz)",
-                    selected = selectedMode == "LIVE",
-                    onClick = { onModeChanged("LIVE") }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Main Action Bar: Mic Input | Central Start/Stop Mic | Voice Output Speaker | Feedback
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Voice Input Mute/Unmute Toggle Button
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = onToggleMute,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(if (isMuted) JarvisCrimson.copy(alpha = 0.2f) else JarvisCardBg)
-                        .border(1.dp, if (isMuted) JarvisCrimson else JarvisCardBorder, CircleShape)
-                        .testTag("mute_button")
-                ) {
-                    Icon(
-                        imageVector = if (isMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                        contentDescription = if (isMuted) "Unmute Mic" else "Mute Mic",
-                        tint = if (isMuted) JarvisCrimson else JarvisCyan
+                    .background(if (isConversationActive) Color(0xFF00E676).copy(alpha = 0.15f) else JarvisDarkNavy)
+                    .border(
+                        1.dp,
+                        if (isConversationActive) Color(0xFF00E676) else JarvisCyan.copy(alpha = 0.4f),
+                        RoundedCornerShape(18.dp)
                     )
-                }
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = if (isMuted) "माइक बंद" else "माइक चालू",
-                    fontSize = 9.sp,
-                    color = if (isMuted) JarvisCrimson else JarvisTextDim,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-
-            // Main Primary Live Mic Button
-            val isLiveActive = status == AssistantStatus.LISTENING || status == AssistantStatus.CONNECTING || status == AssistantStatus.THINKING
-            Button(
-                onClick = onToggleLive,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isLiveActive) JarvisCrimson else JarvisCyan,
-                    contentColor = JarvisObsidian
-                ),
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier
-                    .height(50.dp)
-                    .testTag("main_action_button")
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (isLiveActive) Icons.Default.Stop else Icons.Default.GraphicEq,
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp)
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (isConversationActive) Color(0xFF00E676) else JarvisCyan)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = when {
-                        status == AssistantStatus.LISTENING -> if (selectedLanguage == "hi") "सुन रहा हूँ… (रोकें)" else "LISTENING… (STOP)"
-                        status == AssistantStatus.SPEAKING -> if (selectedLanguage == "hi") "बोलना रोकें" else "INTERRUPT"
-                        status == AssistantStatus.THINKING -> if (selectedLanguage == "hi") "सोच रहा हूँ…" else "THINKING…"
-                        status == AssistantStatus.CONNECTING -> if (selectedLanguage == "hi") "कनेक्ट ہو رہا ہے…" else "CONNECTING…"
-                        else -> if (selectedLanguage == "hi") "बोलें (वॉयस)" else if (selectedLanguage == "ur") "بولیں (مائیک)" else "TAP TO SPEAK"
+                    text = if (isConversationActive) {
+                        when (selectedLanguage) {
+                            "ur" -> "ہینڈز فری لائیو گفتگو جاری ہے (مستقل فعال)"
+                            "hi" -> "हैंड्स-फ्री लाइव बातचीत सक्रिय (चालू)"
+                            else -> "HANDS-FREE LIVE CONVERSATION (ACTIVE)"
+                        }
+                    } else {
+                        when (selectedLanguage) {
+                            "ur" -> "جاروس + جیمنائی لائیو (مشترکہ انجن)"
+                            "hi" -> "जार्विस + जेमिनी लाइव (एकीकृत इंजन)"
+                            else -> "JARVIS + GEMINI LIVE (UNIFIED ENGINE)"
+                        }
                     },
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    letterSpacing = 1.sp
-                )
-            }
-
-            // Voice Output Speaker Toggle Button (آواز آن / میوٹ)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = onToggleVoiceOutput,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(if (isVoiceOutputEnabled) JarvisPurple.copy(alpha = 0.25f) else JarvisCardBg)
-                        .border(1.dp, if (isVoiceOutputEnabled) JarvisPurple else JarvisCardBorder, CircleShape)
-                        .testTag("voice_output_toggle_button")
-                ) {
-                    Icon(
-                        imageVector = if (isVoiceOutputEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                        contentDescription = if (isVoiceOutputEnabled) "Mute Voice Output" else "Enable Voice Output",
-                        tint = if (isVoiceOutputEnabled) JarvisPurple else JarvisTextDim
-                    )
-                }
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = if (isVoiceOutputEnabled) "آواز آن" else "آواز میوٹ",
-                    fontSize = 9.sp,
-                    color = if (isVoiceOutputEnabled) JarvisPurple else JarvisTextDim,
+                    color = if (isConversationActive) Color(0xFF00E676) else JarvisCyan,
+                    letterSpacing = 0.8.sp,
                     fontFamily = FontFamily.Monospace
                 )
             }
+        }
 
-            // Dedicated Quick Feedback Button (رائے / فیڈ بیک)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = onOpenFeedback,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(JarvisPurple.copy(alpha = 0.2f))
-                        .border(1.dp, JarvisPurple.copy(alpha = 0.5f), CircleShape)
-                        .testTag("controls_deck_feedback_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Feedback,
-                        contentDescription = "Give Feedback",
-                        tint = JarvisPurple,
-                        modifier = Modifier.size(20.dp)
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Text Command Input Bar for keyboard submission
+        var textInput by remember { mutableStateOf("") }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = textInput,
+                onValueChange = { textInput = it },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("text_command_input"),
+                placeholder = {
+                    Text(
+                        text = when (selectedLanguage) {
+                            "hi" -> "Ask JARVIS anything… (उदा. डीप रिसर्च करो, आज की न्यूज़)"
+                            "ur" -> "جاروس سے پوچھیں… (مثلاً خبریں ریسرچ کرو)"
+                            else -> "Ask JARVIS anything… (e.g. Deep research, weather)"
+                        },
+                        fontSize = 11.5.sp,
+                        color = JarvisTextDim
                     )
-                }
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = if (selectedLanguage == "ur" || selectedLanguage == "pa") "فیڈ بیک" else if (selectedLanguage == "hi") "फीडबैक" else "FEEDBACK",
-                    fontSize = 9.sp,
-                    color = JarvisPurple,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = JarvisCardBg,
+                    unfocusedContainerColor = JarvisCardBg,
+                    focusedBorderColor = JarvisCyan,
+                    unfocusedBorderColor = JarvisCardBorder,
+                    focusedTextColor = JarvisTextPrimary,
+                    unfocusedTextColor = JarvisTextPrimary
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(
+                    onSend = {
+                        if (textInput.isNotBlank()) {
+                            val cmd = textInput.trim()
+                            textInput = ""
+                            onQuickCommand(cmd)
+                        }
+                    }
+                )
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            IconButton(
+                onClick = {
+                    if (textInput.isNotBlank()) {
+                        val cmd = textInput.trim()
+                        textInput = ""
+                        onQuickCommand(cmd)
+                    }
+                },
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(JarvisCyan.copy(alpha = 0.2f))
+                    .border(1.dp, JarvisCyan.copy(alpha = 0.6f), CircleShape)
+                    .testTag("send_command_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = "Send Command",
+                    tint = JarvisCyan,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
+
     }
 }
 
@@ -317,24 +291,48 @@ fun ModelPill(title: String, selected: Boolean, isSpecial: Boolean = false, onCl
     }
 }
 
+data class QuickActionItem(
+    val id: String,
+    val icon: ImageVector,
+    val command: String,
+    val description: String
+)
+
 @Composable
-fun QuickCommandChip(text: String, onClick: () -> Unit) {
+fun QuickActionButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    testTag: String = ""
+) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .size(42.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(JarvisCardBg)
-            .border(1.dp, JarvisCardBorder, RoundedCornerShape(16.dp))
+            .border(1.dp, JarvisCardBorder, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = text,
-            color = JarvisTextPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = JarvisCyan,
+            modifier = Modifier.size(20.dp)
         )
     }
 }
+
+@Composable
+fun QuickCommandChip(text: String, onClick: () -> Unit) {
+    QuickActionButton(
+        icon = Icons.Default.AutoAwesome,
+        contentDescription = text,
+        onClick = onClick
+    )
+}
+
 
 @Composable
 fun ModeButton(title: String, selected: Boolean, onClick: () -> Unit) {

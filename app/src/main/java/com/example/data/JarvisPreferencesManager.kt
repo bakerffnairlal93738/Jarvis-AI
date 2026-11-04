@@ -36,6 +36,13 @@ class JarvisPreferencesManager(context: Context) {
         private const val KEY_MISSED_CALL_ALERT_ENABLED = "key_missed_call_alert_enabled"
         private const val KEY_SELECTED_AI_MODEL = "key_selected_ai_model"
         private const val KEY_CONVERSATION_HISTORY = "key_conversation_history"
+        private const val KEY_ORB_TYPE = "key_orb_type"
+        private const val KEY_ORB_SIZE = "key_orb_size"
+        private const val KEY_ORB_COLOR_HUE = "key_orb_color_hue"
+        private const val KEY_AURA_BORDER_MODE = "key_aura_border_mode"
+        private const val KEY_SHOW_SPECTRUM = "key_show_spectrum"
+        private const val KEY_LAUNCHER_IDENTITY = "key_launcher_identity"
+        private const val KEY_HAPTIC_FEEDBACK = "key_haptic_feedback"
     }
 
     // API Key: default fallback to BuildConfig if not yet saved in prefs
@@ -78,7 +85,7 @@ class JarvisPreferencesManager(context: Context) {
         set(value) { prefs.edit().putBoolean(KEY_VOICE_OUTPUT_ENABLED, value).commit() }
 
     var speechRate: Float
-        get() = prefs.getFloat(KEY_SPEECH_RATE, 1.0f)
+        get() = prefs.getFloat(KEY_SPEECH_RATE, 1.2f)
         set(value) { prefs.edit().putFloat(KEY_SPEECH_RATE, value).commit() }
 
     var speechPitch: Float
@@ -125,6 +132,34 @@ class JarvisPreferencesManager(context: Context) {
         get() = prefs.getBoolean(KEY_MISSED_CALL_ALERT_ENABLED, true)
         set(value) { prefs.edit().putBoolean(KEY_MISSED_CALL_ALERT_ENABLED, value).commit() }
 
+    var orbType: String
+        get() = prefs.getString(KEY_ORB_TYPE, "ENERGY") ?: "ENERGY"
+        set(value) { prefs.edit().putString(KEY_ORB_TYPE, value).commit() }
+
+    var orbSize: Float
+        get() = prefs.getFloat(KEY_ORB_SIZE, 185f)
+        set(value) { prefs.edit().putFloat(KEY_ORB_SIZE, value).commit() }
+
+    var orbColorHue: Float
+        get() = prefs.getFloat(KEY_ORB_COLOR_HUE, 180f)
+        set(value) { prefs.edit().putFloat(KEY_ORB_COLOR_HUE, value).commit() }
+
+    var isAuraBorderMode: Boolean
+        get() = prefs.getBoolean(KEY_AURA_BORDER_MODE, false)
+        set(value) { prefs.edit().putBoolean(KEY_AURA_BORDER_MODE, value).commit() }
+
+    var showVoiceSpectrum: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_SPECTRUM, true)
+        set(value) { prefs.edit().putBoolean(KEY_SHOW_SPECTRUM, value).commit() }
+
+    var launcherIdentity: String
+        get() = prefs.getString(KEY_LAUNCHER_IDENTITY, "ARC_REACTOR") ?: "ARC_REACTOR"
+        set(value) { prefs.edit().putString(KEY_LAUNCHER_IDENTITY, value).commit() }
+
+    var isHapticFeedbackEnabled: Boolean
+        get() = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
+        set(value) { prefs.edit().putBoolean(KEY_HAPTIC_FEEDBACK, value).commit() }
+
     // Conversation History Persistence
     fun getConversationHistory(): List<ChatMessageItem> {
         val raw = prefs.getString(KEY_CONVERSATION_HISTORY, null) ?: return emptyList()
@@ -165,5 +200,53 @@ class JarvisPreferencesManager(context: Context) {
 
     fun clearConversationHistory() {
         prefs.edit().remove(KEY_CONVERSATION_HISTORY).commit()
+    }
+
+    // Hydration Tracker
+    fun logWater(glasses: Int): Int {
+        val todayKey = "water_" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        val current = prefs.getInt(todayKey, 0) + glasses
+        prefs.edit().putInt(todayKey, current).commit()
+        return current
+    }
+
+    fun getTodayWater(): Int {
+        val todayKey = "water_" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        return prefs.getInt(todayKey, 0)
+    }
+
+    // Expense & Budget Tracker
+    fun logExpense(amount: Double, item: String): Double {
+        val todayKey = "expense_" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        val itemsKey = "expense_items_" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        val currentTotal = prefs.getFloat(todayKey, 0f) + amount.toFloat()
+        val currentItems = prefs.getString(itemsKey, "") ?: ""
+        val newItems = if (currentItems.isBlank()) "$item ($amount)" else "$currentItems, $item ($amount)"
+        prefs.edit()
+            .putFloat(todayKey, currentTotal)
+            .putString(itemsKey, newItems)
+            .commit()
+        return currentTotal.toDouble()
+    }
+
+    fun getTodayExpenses(): Pair<Double, String> {
+        val todayKey = "expense_" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        val itemsKey = "expense_items_" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        val total = prefs.getFloat(todayKey, 0f).toDouble()
+        val items = prefs.getString(itemsKey, "No expenses logged today") ?: "No expenses logged today"
+        return Pair(total, items)
+    }
+
+    // Habit Tracker
+    fun logHabit(habitName: String): Int {
+        val streakKey = "habit_streak_" + habitName.trim().lowercase()
+        val current = prefs.getInt(streakKey, 0) + 1
+        prefs.edit().putInt(streakKey, current).commit()
+        return current
+    }
+
+    fun getHabitStreak(habitName: String): Int {
+        val streakKey = "habit_streak_" + habitName.trim().lowercase()
+        return prefs.getInt(streakKey, 0)
     }
 }
