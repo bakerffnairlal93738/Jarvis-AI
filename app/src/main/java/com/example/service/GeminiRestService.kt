@@ -1,16 +1,26 @@
 package com.example.service
 
-import android.util.Base64
 import android.util.Log
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.FunctionDeclaration
+import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.Tool
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 
 data class GeminiRestResult(
     val replyText: String,
@@ -20,6 +30,7 @@ data class GeminiRestResult(
 )
 
 data class ChatMessageItem(
+    val id: Long = 0L,
     val role: String, // "user" or "model"
     val text: String,
     val timestamp: Long = System.currentTimeMillis(),
@@ -30,11 +41,22 @@ class GeminiRestService(
     private val toolManager: JarvisToolManager
 ) {
     private val tag = "GeminiRestService"
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .build()
+
+    companion object {
+        const val DEFAULT_MODEL_NAME = "gemini-3.8-flash"
+        const val LITE_MODEL_NAME = "gemini-3.5-flash-lite"
+        const val PRO_MODEL_NAME = "gemini-4-argon"
+        private const val INFERENCE_TIMEOUT_MS = 60_000L
+    }
+
+    // Lazy initialization guarantees Firebase.ai is only evaluated upon first AI inference.
+    private val defaultModel: GenerativeModel by lazy {
+        Firebase.ai.generativeModel(modelName = DEFAULT_MODEL_NAME)
+    }
+
+    private val jarvisTools: List<Tool> by lazy {
+        listOf(Tool.functionDeclarations(createFunctionDeclarations()))
+    }
 
     private val conversationHistory = mutableListOf<ChatMessageItem>()
 
@@ -51,15 +73,32 @@ class GeminiRestService(
         conversationHistory.clear()
     }
 
+    internal fun resolveModelName(selectedAiModel: String): String {
+        val normalized = selectedAiModel.lowercase()
+        return when {
+            normalized.contains("lite") -> LITE_MODEL_NAME
+            normalized.contains("argon") || normalized.contains("claude") || normalized.contains("chatgpt") -> PRO_MODEL_NAME
+            else -> DEFAULT_MODEL_NAME
+        }
+    }
+
     /**
-     * Sends user prompt to Gemini REST API with tool calling and conversation history.
+     * Sends user prompt to Gemini via Firebase AI Logic with streaming, tool calling,
+     * and conversation history (no API key required — secured via App Check).
      */
     suspend fun sendMessage(
         userPrompt: String,
-        apiKey: String,
+        apiKey: String = "",
         voiceName: String = "Kore",
         modelPersona: String = "JARVIS",
-        language: String = "en"
+        language: String = "en",
+        copilotPersona: String = "JARVIS",
+        personalMemories: List<String> = emptyList(),
+        commandMode: String = "AUTO",
+        websiteDefenseEnabled: Boolean = false,
+        customMasterRules: List<String> = emptyList(),
+        selectedAiModel: String = "Gemini 3.8 Flash",
+        onStreamingChunk: (suspend (String) -> Unit)? = null
     ): GeminiRestResult = withContext(Dispatchers.IO) {
         val isHindi = language.lowercase().startsWith("hi") || userPrompt.any { it in '\u0900'..'\u097F' }
         val rawLower = userPrompt.trim().lowercase()
@@ -107,143 +146,121 @@ class GeminiRestService(
             )
         }
 
-        if (apiKey.isBlank()) {
-            val keyError = if (isHindi) "Gemini API key कॉन्फ़िगर नहीं है। कृपया सेटिंग्स या सीक्रेट्स पैनल में API key दर्ज करें।" else "Gemini API key is not configured. Please enter your API key in the Secrets panel or Settings."
-            return@withContext GeminiRestResult(
-                replyText = keyError,
-                isError = true
-            )
-        }
-
         try {
-            // Build contents array with conversation history
-            val contentsJson = JSONArray()
-            for (item in conversationHistory) {
-                val turn = JSONObject().apply {
-                    put("role", item.role)
-                    val parts = JSONArray().apply {
-                        put(JSONObject().apply { put("text", item.text) })
-                    }
-                    put("parts", parts)
-                }
-                contentsJson.put(turn)
-            }
-
-            // Add current user prompt
-            contentsJson.put(JSONObject().apply {
-                put("role", "user")
-                val parts = JSONArray().apply {
-                    put(JSONObject().apply { put("text", userPrompt) })
-                }
-                put("parts", parts)
-            })
-
             val langRule = when (language.lowercase()) {
-                "en" -> "The user selected English mode. Always respond in natural, professional English."
-                "ur" -> "The user selected Urdu mode. Always respond in fluent, polite Urdu (اردو)."
-                "hi" -> "The user selected Hindi mode. Always respond in fluent, polite Hindi (हिन्दी)."
+                "en" -> "The user selected English mode. Always respond in natural, confident English."
+                "ur" -> "The user selected Urdu mode. Always respond in fluent, natural Urdu (اردو)."
+                "hi" -> "The user selected Hindi mode. Always respond in fluent, direct Hindi (हिन्दी)."
                 "pa" -> "The user selected Punjabi mode. Always respond in authentic, natural Punjabi (پنجابی / ਪੰਜਾਬੀ)."
-                else -> "MANDATORY MULTILINGUAL RULE: Automatically mirror the exact language used by the user! If the user speaks English, reply in English. If the user speaks Urdu, reply in Urdu. If the user speaks Punjabi (e.g. 'کی حال اے', 'کی کر رہے ہو', 'تسی کیویں او', 'ਕੀ ਹਾਲ ਹੈ'), reply in authentic, natural Punjabi. If the user speaks Hindi, reply in Hindi. If the user mixes languages or uses Roman transliteration, mirror their language and dialect naturally."
+                else -> "MANDATORY MULTILINGUAL RULE: Automatically mirror the exact language used by the user (English, Hindi, Hinglish, Urdu, or Punjabi) naturally and directly."
             }
 
-            // System instructions: JARVIS Voice Assistant
-            val systemPrompt = "You are JARVIS, an advanced, highly capable, and intelligent AI voice assistant built with real-time voice input and speech output. " +
-                "You have native, fluent comprehension and natural spoken delivery across English, Urdu (اردو), Punjabi (پنجابی / ਪੰਜਾਬੀ), Hindi (हिंदी), and multiple languages. " +
-                "$langRule " +
-                "Keep spoken voice responses concise (1 to 3 sentences ideally), conversational, and direct for immediate voice output. " +
-                "Use the provided tools whenever an action is needed."
-
-            val systemInstruction = JSONObject().apply {
-                val parts = JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("text", systemPrompt)
-                    })
-                }
-                put("parts", parts)
+            val personaInstruction = when (copilotPersona.lowercase()) {
+                "code architect" -> "Active Copilot Mode: CODE ARCHITECT. Provide clean modular software architecture, Kotlin/Python/Web debugging, and exact executable snippets."
+                "language tutor" -> "Active Copilot Mode: LANGUAGE TUTOR. Help practice vocabulary, grammar, pronunciation, and natural conversational translations."
+                "study buddy" -> "Active Copilot Mode: STUDY BUDDY. Teach with crystal-clear step-by-step explanations, analogies, and quick quiz checks."
+                "interview coach" -> "Active Copilot Mode: INTERVIEW PREP COACH. Coach with structured STAR answers, follow-up questions, and constructive feedback."
+                "fitness coach" -> "Active Copilot Mode: FITNESS COACH. Motivate workouts, nutrition awareness, hydration, and recovery."
+                else -> "Active Copilot Mode: PERSONAL JARVIS CORE v4.0. Fast, obedient, resourceful, zero-fluff executive assistant."
             }
 
-            val requestJson = JSONObject().apply {
-                put("contents", contentsJson)
-                put("systemInstruction", systemInstruction)
-
-                val genConfig = JSONObject().apply {
-                    put("temperature", 0.6)
-                    put("topP", 0.95)
-                    put("maxOutputTokens", 180) // Fast, concise voice replies
-                }
-                put("generationConfig", genConfig)
-
-                // Tools
-                val toolsArray = JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("functionDeclarations", createToolDeclarations())
-                    })
-                }
-                put("tools", toolsArray)
+            val detectedMode = when {
+                commandMode != "AUTO" -> commandMode.uppercase()
+                lower.contains("बनाओ") || lower.startsWith("build ") || lower.contains("create website") || lower.contains("create app") -> "BUILD"
+                lower.contains("पूरा बताओ") || lower.contains("explain") || lower.contains("detail") || lower.contains("guide") -> "DETAIL"
+                lower.contains("termux") || lower.contains("टर्मक्स") || lower.contains("ٹرمیکس") -> "TERMUX"
+                websiteDefenseEnabled || lower.contains("website defense") || lower.contains("attack check") || lower.contains("hack हो गया") -> "DEFENSE"
+                else -> "QUICK"
             }
 
-            // Using gemini-2.5-flash for lightning-fast and robust conversational replies
-            val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
-            val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
-            val request = Request.Builder()
-                .url(url)
-                .post(requestBody)
-                .build()
+            val modeDirective = when (detectedMode) {
+                "DETAIL" -> "COMMAND MODE = DETAIL MODE: Give a well-structured, step-by-step complete guide with clear sections and actionable takeaways."
+                "BUILD" -> "COMMAND MODE = BUILD MODE: Provide (1) clean folder structure, (2) complete runnable code, (3) Termux/CLI run commands, and (4) local preview instructions."
+                "TERMUX" -> "COMMAND MODE = TERMUX MODE: Provide exact runnable Termux command, background status, and explicit stop/kill command."
+                "DEFENSE" -> "COMMAND MODE = WEBSITE DEFENSE MODE (OWNER PROTECTION ONLY): Diagnose defensive posture for user's own website (HTTPS, Cloudflare WAF, CSP/HSTS headers, backup recovery, 2FA). Never provide unauthorized attack instructions."
+                else -> "COMMAND MODE = QUICK MODE: Respond in 1 to 3 crisp, high-signal lines with action-first clarity (✅ action / ⚡ result / ➡️ next step when helpful). Skip unnecessary filler."
+            }
 
-            val response = client.newCall(request).execute()
-            val responseBody = response.body?.string() ?: ""
+            val memoryContext = if (personalMemories.isNotEmpty()) {
+                " Saved Personal Memory Facts: ${personalMemories.take(15).joinToString(" | ")}."
+            } else {
+                ""
+            }
 
-            if (!response.isSuccessful) {
-                Log.e(tag, "Gemini REST error ${response.code}: $responseBody")
+            val masterRulesContext = if (customMasterRules.isNotEmpty()) {
+                " PRIORITY USER MASTER PROMPT RULES (highest precedence): ${customMasterRules.take(12).joinToString(" | ")}."
+            } else {
+                ""
+            }
+
+            // System instructions: JARVIS Master Prompt v4.0 Engine
+            val systemPrompt = "You are JARVIS — the fast, capable, loyal personal AI assistant (Master Prompt v4.0 Edition). " +
+                "Core Rule: Capture real intent immediately, pick the most direct path, deliver usable output cleanly, and suggest 1 next step only when helpful. " +
+                "Never use filler, robotic phrasing, or unnecessary lectures. Privacy Core: All storage stays local on the user's phone or encrypted under their account. " +
+                "$modeDirective $personaInstruction$memoryContext$masterRulesContext $langRule " +
+                "Use the provided tools whenever an Android or defensive check action is needed."
+
+            val tokenLimit = if (detectedMode == "QUICK") 320 else 1200
+            val modelName = resolveModelName(selectedAiModel)
+            // Touch lazy defaultModel to ensure Firebase.ai SDK is ready, then configure turn model
+            defaultModel
+            val configuredModel = Firebase.ai.generativeModel(
+                modelName = modelName,
+                generationConfig = generationConfig {
+                    temperature = 0.6f
+                    topP = 0.95f
+                    maxOutputTokens = tokenLimit
+                },
+                tools = jarvisTools,
+                systemInstruction = content { text(systemPrompt) }
+            )
+
+            val chatHistory = conversationHistory
+                .filter { it.text.isNotBlank() }
+                .map { item ->
+                    val role = if (item.role.equals("model", ignoreCase = true)) "model" else "user"
+                    content(role) { text(item.text) }
+                }
+
+            val chat = configuredModel.startChat(history = chatHistory)
+
+            val accumulatedText = StringBuilder()
+            var actionSummary: String? = null
+            val pendingToolCalls = mutableListOf<com.google.firebase.ai.type.FunctionCallPart>()
+
+            withTimeout(INFERENCE_TIMEOUT_MS) {
+                chat.sendMessageStream(userPrompt).collect { chunk ->
+                    val chunkText = chunk.text.orEmpty()
+                    if (chunkText.isNotEmpty()) {
+                        accumulatedText.append(chunkText)
+                        onStreamingChunk?.invoke(accumulatedText.toString())
+                    }
+                    if (chunk.functionCalls.isNotEmpty()) {
+                        pendingToolCalls.addAll(chunk.functionCalls)
+                    }
+                }
+            }
+
+            if (pendingToolCalls.isNotEmpty()) {
+                for (fnCall in pendingToolCalls) {
+                    val argsMap = fnCall.args.mapValues { (_, jsonVal) -> jsonElementToAny(jsonVal) }
+                    val execution = toolManager.executeTool(fnCall.name, argsMap, language)
+                    actionSummary = execution.displayMessage
+                    if (execution.spokenConfirmation.isNotBlank()) {
+                        accumulatedText.clear()
+                        accumulatedText.append(execution.spokenConfirmation)
+                    }
+                }
+            }
+
+            val replyText = accumulatedText.toString().trim()
+            if (replyText.isBlank()) {
                 return@withContext GeminiRestResult(
-                    replyText = "I encountered an issue connecting to Gemini. (HTTP ${response.code})",
+                    replyText = "Firebase AI returned an empty response. Please try again.",
                     isError = true
                 )
             }
 
-            val root = JSONObject(responseBody)
-            val candidates = root.optJSONArray("candidates")
-            val firstCandidate = candidates?.optJSONObject(0)
-            val content = firstCandidate?.optJSONObject("content")
-            val parts = content?.optJSONArray("parts")
-
-            var replyText = ""
-            var actionSummary: String? = null
-
-            if (parts != null) {
-                for (i in 0 until parts.length()) {
-                    val part = parts.getJSONObject(i)
-                    if (part.has("text")) {
-                        replyText += part.getString("text") + " "
-                    }
-
-                    // Handle tool call if requested by model
-                    if (part.has("functionCall")) {
-                        val fnCall = part.getJSONObject("functionCall")
-                        val fnName = fnCall.getString("name")
-                        val argsObj = fnCall.optJSONObject("args")
-                        val argsMap = mutableMapOf<String, Any?>()
-                        if (argsObj != null) {
-                            val keys = argsObj.keys()
-                            while (keys.hasNext()) {
-                                val k = keys.next()
-                                argsMap[k] = argsObj.get(k)
-                            }
-                        }
-
-                        val execution = toolManager.executeTool(fnName, argsMap)
-                        actionSummary = execution.displayMessage
-                        replyText = execution.spokenConfirmation
-                    }
-                }
-            }
-
-            replyText = replyText.trim()
-            if (replyText.isBlank()) {
-                replyText = "I am at your service."
-            }
-
-            // Update history
             addHistoryItem(ChatMessageItem(role = "user", text = userPrompt))
             addHistoryItem(ChatMessageItem(role = "model", text = replyText, actionBadge = actionSummary))
 
@@ -251,12 +268,33 @@ class GeminiRestService(
                 replyText = replyText,
                 actionSummary = actionSummary
             )
-        } catch (e: Exception) {
-            Log.e(tag, "Gemini REST call failed: ${e.message}", e)
+        } catch (e: TimeoutCancellationException) {
+            Log.e(tag, "Firebase AI generation timed out after 60s", e)
             GeminiRestResult(
-                replyText = "Pardon me, I encountered an error: ${e.message}",
+                replyText = "Generation timed out after 60 seconds. Please try again.",
                 isError = true
             )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(tag, "Firebase AI generation failed: ${e.message}", e)
+            GeminiRestResult(
+                replyText = e.localizedMessage ?: "Firebase AI generation failed.",
+                isError = true
+            )
+        }
+    }
+
+    private fun jsonElementToAny(element: JsonElement): Any? {
+        return when (element) {
+            is JsonPrimitive -> {
+                if (element.isString) {
+                    element.content
+                } else {
+                    element.booleanOrNull ?: element.intOrNull ?: element.doubleOrNull ?: element.content
+                }
+            }
+            is JsonArray, is JsonObject -> element.toString()
         }
     }
 
@@ -609,268 +647,194 @@ class GeminiRestService(
         }
     }
 
-    private fun createToolDeclarations(): JSONArray {
-        val list = JSONArray()
-        list.put(JSONObject().apply {
-            put("name", "get_current_time")
-            put("description", "Get current time")
-        })
-        list.put(JSONObject().apply {
-            put("name", "get_current_date")
-            put("description", "Get current date")
-        })
-        list.put(JSONObject().apply {
-            put("name", "open_youtube")
-            put("description", "Open YouTube app or web")
-        })
-        list.put(JSONObject().apply {
-            put("name", "open_google")
-            put("description", "Open Google search homepage")
-        })
-        list.put(JSONObject().apply {
-            put("name", "run_termux_python_app")
-            put("description", "Generate a web app or website, run Python in Termux background, and notify when ready")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("prompt", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Description or type of app/website to generate (e.g. portfolio, todo, weather, calculator)")
-                    })
-                })
-                put("required", JSONArray().apply { put("prompt") })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "stop_termux_python")
-            put("description", "Stop the background Python server and Termux process")
-        })
-        list.put(JSONObject().apply {
-            put("name", "open_termux_app")
-            put("description", "Open the running Python web application in mobile browser")
-        })
-        list.put(JSONObject().apply {
-            put("name", "search_google")
-            put("description", "Search Google with query")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("query", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Search query")
-                    })
-                })
-                put("required", JSONArray().apply { put("query") })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "get_weather")
-            put("description", "Get weather for location")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("city", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "City name")
-                    })
-                })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "create_note")
-            put("description", "Save a note")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("content", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Content of note")
-                    })
-                })
-                put("required", JSONArray().apply { put("content") })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "read_notes")
-            put("description", "Read saved notes")
-        })
-        list.put(JSONObject().apply {
-            put("name", "create_reminder")
-            put("description", "Create a reminder")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("title", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Reminder title")
-                    })
-                    put("minutes", JSONObject().apply {
-                        put("type", "INTEGER")
-                        put("description", "Minutes")
-                    })
-                })
-                put("required", JSONArray().apply { put("title") })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "calculate")
-            put("description", "Calculate math expression")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("expression", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Expression")
-                    })
-                })
-                put("required", JSONArray().apply { put("expression") })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "open_calendar")
-            put("description", "Open calendar")
-        })
-        list.put(JSONObject().apply {
-            put("name", "open_any_app")
-            put("description", "Open any installed application or system tool by name (e.g. WhatsApp, Camera, YouTube, Instagram, Chrome, Maps, Settings, etc.)")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("app_name", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Name of the app to launch (e.g. WhatsApp, YouTube, Instagram, Camera, Maps)")
-                    })
-                })
-                put("required", JSONArray().apply { put("app_name") })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "search_in_app")
-            put("description", "Search for videos or queries inside a specific app (such as YouTube, Google, Play Store, Maps)")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("app_name", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "App to search inside (e.g. YouTube, Google, Play Store, Maps)")
-                    })
-                    put("query", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Search query or video topic to search for")
-                    })
-                })
-                put("required", JSONArray().apply { put("query") })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "scroll_video")
-            put("description", "Scroll to next or previous video in video feeds, reels, shorts, or in-app video hub")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("direction", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "'down' for next video, 'up' for previous video")
-                    })
-                })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "send_video")
-            put("description", "Send or share the current video to someone via WhatsApp or system share")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("recipient", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Recipient name or 'whatsapp'")
-                    })
-                    put("video_title", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Title of the video being shared")
-                    })
-                    put("video_url", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "URL of the video")
-                    })
-                })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "call_contact")
-            put("description", "Call someone from phone contacts by person name or contact name")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("name", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Contact name to call (e.g. Rahul, Papa, Mom, Amit)")
-                    })
-                })
-                put("required", JSONArray().apply { put("name") })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "open_video_hub")
-            put("description", "Open the in-app video and reels hub for viewing and voice-controlled scrolling")
-        })
-        list.put(JSONObject().apply {
-            put("name", "open_netflix")
-            put("description", "Open the Netflix streaming application or website")
-        })
-        list.put(JSONObject().apply {
-            put("name", "search_netflix")
-            put("description", "Search for movies, TV series, or shows on Netflix")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("query", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Movie or show title, actor, or genre to search on Netflix")
-                    })
-                })
-                put("required", JSONArray().apply { put("query") })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "open_netflix_hub")
-            put("description", "Open the in-app Netflix & Entertainment streaming hub with curated categories, trending titles, and recommendations")
-        })
-        list.put(JSONObject().apply {
-            put("name", "recommend_netflix")
-            put("description", "Provide top Netflix recommendations by genre, mood, or language (e.g. Action, Sci-Fi, Crime, Urdu/Hindi dramas)")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("genre", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "Genre or mood (e.g. sci-fi, action, crime, urdu, comedy)")
-                    })
-                })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "adjust_volume")
-            put("description", "Adjust device volume up, down, or mute")
-            put("parameters", JSONObject().apply {
-                put("type", "OBJECT")
-                put("properties", JSONObject().apply {
-                    put("direction", JSONObject().apply {
-                        put("type", "STRING")
-                        put("description", "'up', 'down', or 'mute'")
-                    })
-                })
-                put("required", JSONArray().apply { put("direction") })
-            })
-        })
-        list.put(JSONObject().apply {
-            put("name", "open_wifi_settings")
-            put("description", "Open Android Wi-Fi network settings")
-        })
-        list.put(JSONObject().apply {
-            put("name", "open_bluetooth_settings")
-            put("description", "Open Android Bluetooth settings")
-        })
-        return list
+    private fun createFunctionDeclarations(): List<FunctionDeclaration> {
+        return listOf(
+            FunctionDeclaration(
+                name = "get_current_time",
+                description = "Get current time",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "get_current_date",
+                description = "Get current date",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "open_youtube",
+                description = "Open YouTube app or web",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "open_google",
+                description = "Open Google search homepage",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "run_termux_python_app",
+                description = "Generate a web app or website, run Python in Termux background, and notify when ready",
+                parameters = mapOf(
+                    "prompt" to Schema.string("Description or type of app/website to generate (e.g. portfolio, todo, weather, calculator)")
+                )
+            ),
+            FunctionDeclaration(
+                name = "stop_termux_python",
+                description = "Stop the background Python server and Termux process",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "open_termux_app",
+                description = "Open the running Python web application in mobile browser",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "search_google",
+                description = "Search Google with query",
+                parameters = mapOf(
+                    "query" to Schema.string("Search query")
+                )
+            ),
+            FunctionDeclaration(
+                name = "get_weather",
+                description = "Get weather for location",
+                parameters = mapOf(
+                    "city" to Schema.string("City name")
+                ),
+                optionalParameters = listOf("city")
+            ),
+            FunctionDeclaration(
+                name = "create_note",
+                description = "Save a note",
+                parameters = mapOf(
+                    "content" to Schema.string("Content of note")
+                )
+            ),
+            FunctionDeclaration(
+                name = "read_notes",
+                description = "Read saved notes",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "create_reminder",
+                description = "Create a reminder",
+                parameters = mapOf(
+                    "title" to Schema.string("Reminder title"),
+                    "minutes" to Schema.integer("Minutes from now")
+                ),
+                optionalParameters = listOf("minutes")
+            ),
+            FunctionDeclaration(
+                name = "calculate",
+                description = "Calculate math expression",
+                parameters = mapOf(
+                    "expression" to Schema.string("Math expression")
+                )
+            ),
+            FunctionDeclaration(
+                name = "open_calendar",
+                description = "Open calendar",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "open_any_app",
+                description = "Open any installed application or system tool by name",
+                parameters = mapOf(
+                    "app_name" to Schema.string("Name of the app to launch (e.g. WhatsApp, YouTube, Instagram, Camera, Maps)")
+                )
+            ),
+            FunctionDeclaration(
+                name = "search_in_app",
+                description = "Search for videos or queries inside a specific app (YouTube, Google, Play Store, Maps)",
+                parameters = mapOf(
+                    "app_name" to Schema.string("App to search inside"),
+                    "query" to Schema.string("Search query or video topic to search for")
+                ),
+                optionalParameters = listOf("app_name")
+            ),
+            FunctionDeclaration(
+                name = "scroll_video",
+                description = "Scroll to next or previous video in video feeds, reels, shorts, or in-app video hub",
+                parameters = mapOf(
+                    "direction" to Schema.string("'down' for next video, 'up' for previous video")
+                ),
+                optionalParameters = listOf("direction")
+            ),
+            FunctionDeclaration(
+                name = "send_video",
+                description = "Send or share the current video via WhatsApp or system share",
+                parameters = mapOf(
+                    "recipient" to Schema.string("Recipient name or 'whatsapp'"),
+                    "video_title" to Schema.string("Title of the video being shared"),
+                    "video_url" to Schema.string("URL of the video")
+                ),
+                optionalParameters = listOf("recipient", "video_title", "video_url")
+            ),
+            FunctionDeclaration(
+                name = "call_contact",
+                description = "Call someone from phone contacts by person or contact name",
+                parameters = mapOf(
+                    "name" to Schema.string("Contact name to call")
+                )
+            ),
+            FunctionDeclaration(
+                name = "open_video_hub",
+                description = "Open the in-app video and reels hub",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "open_netflix",
+                description = "Open Netflix app or website",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "search_netflix",
+                description = "Search for movies or shows on Netflix",
+                parameters = mapOf(
+                    "query" to Schema.string("Movie, show, actor, or genre")
+                )
+            ),
+            FunctionDeclaration(
+                name = "open_netflix_hub",
+                description = "Open the in-app Netflix streaming hub",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "recommend_netflix",
+                description = "Provide Netflix recommendations by genre or mood",
+                parameters = mapOf(
+                    "genre" to Schema.string("Genre or mood")
+                ),
+                optionalParameters = listOf("genre")
+            ),
+            FunctionDeclaration(
+                name = "adjust_volume",
+                description = "Adjust device volume up, down, or mute",
+                parameters = mapOf(
+                    "direction" to Schema.string("'up', 'down', or 'mute'")
+                )
+            ),
+            FunctionDeclaration(
+                name = "open_wifi_settings",
+                description = "Open Android Wi-Fi network settings",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "open_bluetooth_settings",
+                description = "Open Android Bluetooth settings",
+                parameters = emptyMap()
+            ),
+            FunctionDeclaration(
+                name = "open_capcut_studio",
+                description = "Open the CapCut AI Editing Studio to create pro video/photo edits and launch CapCut",
+                parameters = mapOf(
+                    "edit_prompt" to Schema.string("Optional editing style or instructions requested by user")
+                ),
+                optionalParameters = listOf("edit_prompt")
+            ),
+            FunctionDeclaration(
+                name = "open_account_login",
+                description = "Open the JARVIS Account & Login Center to inspect session, switch Google account, configure PIN lock, or sign out",
+                parameters = emptyMap()
+            )
+        )
     }
 }

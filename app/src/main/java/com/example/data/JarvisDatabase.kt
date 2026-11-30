@@ -9,19 +9,28 @@ import com.example.data.dao.ConversationDao
 import com.example.data.dao.CustomCommandDao
 import com.example.data.dao.FeedbackDao
 import com.example.data.dao.NoteDao
+import com.example.data.dao.PersonalMemoryDao
 import com.example.data.dao.ReminderDao
 import com.example.data.model.ConversationEntity
 import com.example.data.model.CustomCommandEntity
 import com.example.data.model.FeedbackEntity
 import com.example.data.model.NoteEntity
+import com.example.data.model.PersonalMemoryEntity
 import com.example.data.model.ReminderEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @Database(
-    entities = [NoteEntity::class, ReminderEntity::class, CustomCommandEntity::class, FeedbackEntity::class, ConversationEntity::class],
-    version = 3,
+    entities = [
+        NoteEntity::class,
+        ReminderEntity::class,
+        CustomCommandEntity::class,
+        FeedbackEntity::class,
+        ConversationEntity::class,
+        PersonalMemoryEntity::class
+    ],
+    version = 4,
     exportSchema = false
 )
 abstract class JarvisDatabase : RoomDatabase() {
@@ -30,6 +39,7 @@ abstract class JarvisDatabase : RoomDatabase() {
     abstract fun customCommandDao(): CustomCommandDao
     abstract fun feedbackDao(): FeedbackDao
     abstract fun conversationDao(): ConversationDao
+    abstract fun personalMemoryDao(): PersonalMemoryDao
 
     companion object {
         @Volatile

@@ -18,15 +18,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.PhoneCallback
 import androidx.compose.material.icons.automirrored.filled.PhoneMissed
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Tune
@@ -71,6 +74,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.mutableIntStateOf
+import com.example.data.model.PersonalMemoryEntity
 import com.example.ui.theme.JarvisCardBg
 import com.example.ui.theme.JarvisCardBorder
 import com.example.ui.theme.JarvisCyan
@@ -96,7 +100,7 @@ fun SettingsSheet(
     speechPitch: Float,
     isNoiseSuppressionEnabled: Boolean = true,
     noiseSuppressionLevel: Float = 0.70f,
-    selectedAiModel: String = "Gemini 2.5 Flash",
+    selectedAiModel: String = "Gemini 3.8 Flash",
     isRunInBackgroundEnabled: Boolean = true,
     isMissedCallAlertEnabled: Boolean = true,
     isContinuousListening: Boolean,
@@ -128,6 +132,24 @@ fun SettingsSheet(
     onSubmitFeedback: (rating: Int, category: String, comment: String) -> Unit = { _, _, _ -> },
     onOpenFeedback: () -> Unit = {},
     onOpenDefaultAssistant: () -> Unit = {},
+    userDisplayName: String? = null,
+    userEmail: String? = null,
+    isCloudSyncActive: Boolean = false,
+    onSignOut: () -> Unit = {},
+    commandMode: String = "AUTO",
+    isWebsiteDefenseEnabled: Boolean = false,
+    isDefenseLockedByMisuse: Boolean = false,
+    monitoredWebsiteUrl: String = "",
+    lastDefenseReport: String = "",
+    isDefenseScanning: Boolean = false,
+    customMasterRules: List<PersonalMemoryEntity> = emptyList(),
+    onSelectCommandMode: (String) -> Unit = {},
+    onToggleWebsiteDefense: (Boolean) -> Unit = {},
+    onAuditWebsite: (String) -> Unit = {},
+    onExecuteMasterCommand: (String) -> Unit = {},
+    onAddMasterRule: (String) -> Unit = {},
+    onDeleteMasterRule: (Long) -> Unit = {},
+    onEmergencyStop: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -247,6 +269,129 @@ fun SettingsSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            // 0. Firebase Cloud Account & Sync Status
+            if (isCloudSyncActive || !userEmail.isNullOrBlank()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(JarvisCardBg)
+                        .border(1.dp, JarvisStatusReady.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                        .padding(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudDone,
+                                contentDescription = "Cloud Sync Active",
+                                tint = JarvisStatusReady,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "FIRESTORE CLOUD SYNC ACTIVE",
+                                color = JarvisStatusReady,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(JarvisCyan.copy(alpha = 0.16f))
+                                .border(1.dp, JarvisCyan.copy(alpha = 0.45f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                tint = JarvisCyan,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = userDisplayName?.takeIf { it.isNotBlank() } ?: "Authenticated User",
+                                color = JarvisTextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                            if (!userEmail.isNullOrBlank()) {
+                                Text(
+                                    text = userEmail,
+                                    color = JarvisTextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = onSignOut,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFE53935).copy(alpha = 0.18f),
+                                contentColor = Color(0xFFFF6B6B)
+                            ),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.testTag("sign_out_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = "Sign Out",
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Sign Out",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+
+            // 0B. JARVIS Master Core v4.0 & Ethical Cyber Defense (Moved into Settings)
+            MasterCoreDefenseContent(
+                commandMode = commandMode,
+                isWebsiteDefenseEnabled = isWebsiteDefenseEnabled,
+                isDefenseLockedByMisuse = isDefenseLockedByMisuse,
+                monitoredWebsiteUrl = monitoredWebsiteUrl,
+                lastDefenseReport = lastDefenseReport,
+                isDefenseScanning = isDefenseScanning,
+                customRules = customMasterRules,
+                selectedLanguage = selectedLanguage,
+                onSelectCommandMode = onSelectCommandMode,
+                onToggleWebsiteDefense = onToggleWebsiteDefense,
+                onAuditWebsite = onAuditWebsite,
+                onExecuteCommand = onExecuteMasterCommand,
+                onAddMasterRule = onAddMasterRule,
+                onDeleteMasterRule = onDeleteMasterRule,
+                onEmergencyStop = onEmergencyStop,
+                showHeaderBanner = true,
+                modifier = Modifier.testTag("settings_master_defense_section")
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             // 1. Spoken Language Preference (Auto-Detect / Specific Language)
             Column(
@@ -1188,7 +1333,7 @@ fun SettingsSheet(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "GEMINI / AI API KEY",
+                        text = "FIREBASE AI LOGIC (GEMINI 3.8 FLASH)",
                         color = JarvisCyan,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -1198,7 +1343,7 @@ fun SettingsSheet(
 
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Loaded from Secrets panel/BuildConfig. Override below if needed.",
+                    text = "Active via Firebase AI Logic & App Check — no API key needed for chat, Deep Research, or AI Cam. Optional key override below is only for legacy WebSocket Live voice.",
                     color = JarvisTextSecondary,
                     fontSize = 11.sp
                 )
@@ -1211,7 +1356,7 @@ fun SettingsSheet(
                         customKey = it
                         onSaveApiKey(it.trim())
                     },
-                    placeholder = { Text("Enter Gemini API key", color = JarvisTextDim) },
+                    placeholder = { Text("Optional Gemini Live WebSocket key", color = JarvisTextDim) },
                     modifier = Modifier.fillMaxWidth().testTag("api_key_input"),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1532,10 +1677,12 @@ fun SettingsSheet(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 val availableModels = listOf(
-                    "Gemini 2.5 Flash" to "Google AI Studio • Fast, Responsive & Multilingual",
-                    "Gemini Live" to "Google AI Studio • Bidirectional Real-Time Voice Link",
-                    "ChatGPT-6 Persona" to "Agentic Model • Autonomous Reasoning & Vision",
-                    "Claude 3.5 Sonnet" to "Architecture • Deep UI/UX & Code Synthesis",
+                    "Gemini 3.8 Flash" to "Firebase AI Logic • Fast, Default & Multimodal",
+                    "Gemini 3.5 Flash-Lite" to "Firebase AI Logic • Ultra-Fast Low Latency",
+                    "Gemini 4 Argon" to "Firebase AI Logic • Advanced Reasoning & Code",
+                    "Gemini Live" to "Bidirectional Real-Time Voice Link",
+                    "ChatGPT-6 Persona" to "Agentic Persona • Autonomous Reasoning & Vision",
+                    "Claude 3.5 Sonnet" to "Agentic Persona • Deep UI/UX & Code Synthesis",
                     "Termux Python Local" to "On-Device Engine • Offline Server Scripts"
                 )
 

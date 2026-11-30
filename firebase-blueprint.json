@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated JARVIS user profile and assistant preferences synced in Firestore",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name"
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address"
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "description": "Preferred assistant language code (auto, en, ur, pa, hi)"
+        },
+        "commandMode": {
+          "type": "string",
+          "description": "Active JARVIS command mode (AUTO, QUICK, DETAIL, BUILD, TERMUX, DEFENSE)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "commandMode", "createdAt", "updatedAt"]
+    },
+    "CloudNote": {
+      "title": "CloudNote",
+      "description": "User-authored personal note synced under /users/{userId}/notes",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner"
+        },
+        "content": {
+          "type": "string",
+          "description": "Text content of the note"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["userId", "content", "createdAt", "updatedAt"]
+    },
+    "CloudMemory": {
+      "title": "CloudMemory",
+      "description": "Long-term personal memory fact or Master Prompt priority rule",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner"
+        },
+        "memoryKey": {
+          "type": "string",
+          "description": "Short key or label for the memory"
+        },
+        "category": {
+          "type": "string",
+          "description": "Memory category (Preference, Profile, Project, Fact, MasterRule)"
+        },
+        "content": {
+          "type": "string",
+          "description": "Memory content or rule instruction"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["userId", "memoryKey", "category", "content", "createdAt", "updatedAt"]
+    },
+    "CloudConversation": {
+      "title": "CloudConversation",
+      "description": "Conversation history exchange synced across user devices",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "model"],
+          "description": "Speaker role"
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text"
+        },
+        "actionBadge": {
+          "type": "string",
+          "description": "Optional badge summarizing executed tool/action"
+        },
+        "clientTimestamp": {
+          "type": "integer",
+          "description": "Epoch milliseconds for chronological sorting"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["userId", "role", "text", "clientTimestamp", "createdAt", "updatedAt"]
+    },
+    "CloudReminder": {
+      "title": "CloudReminder",
+      "description": "Scheduled user reminder synced across devices",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner"
+        },
+        "title": {
+          "type": "string",
+          "description": "Reminder title"
+        },
+        "triggerTime": {
+          "type": "integer",
+          "description": "Epoch milliseconds when reminder triggers"
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Completion flag"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["userId", "title", "triggerTime", "completed", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and assistant settings"
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/CloudNote" },
+      "description": "User notes collection"
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/CloudMemory" },
+      "description": "Personal memory facts and Master Prompt rules"
+    },
+    "/users/{userId}/conversations/{messageId}": {
+      "schema": { "$ref": "#/entities/CloudConversation" },
+      "description": "Cloud-synced JARVIS conversation history"
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/CloudReminder" },
+      "description": "User reminders"
+    }
+  }
+}

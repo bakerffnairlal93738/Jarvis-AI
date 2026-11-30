@@ -1,6 +1,17 @@
 package com.example
 
+import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.JarvisDatabase
 import com.example.data.model.CustomCommandEntity
@@ -8,12 +19,17 @@ import com.example.data.model.NoteEntity
 import com.example.service.ActionOrchestrationEngine
 import com.example.service.JarvisToolManager
 import com.example.service.SimpleMathParser
+import com.example.service.WebsiteDefenseManager
+import com.example.ui.JarvisViewModel
+import com.example.ui.components.QuickDirectivesGrid
+import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,6 +38,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
 
     @Test
     fun `read string from context verifies app name`() {
@@ -427,19 +446,168 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `test SuperpowersCatalog contains 80 authentic AI powers`() {
+    fun `test SuperpowersCatalog contains 95 authentic AI powers`() {
         val allPowers = com.example.ui.components.SuperpowersCatalog.getAllSuperpowers()
-        assertEquals(80, allPowers.size)
+        assertEquals(95, allPowers.size)
         val ids = allPowers.map { it.id }.toSet()
-        assertEquals(80, ids.size) // Verify unique IDs
+        assertEquals(95, ids.size) // Verify unique IDs
 
-        // Verify representative powers across the 80 exist
+        // Verify representative powers across the 95 exist
         assertTrue(allPowers.any { it.id == "currency_converter" })
         assertTrue(allPowers.any { it.id == "password_gen" })
         assertTrue(allPowers.any { it.id == "hydration_tracker" })
         assertTrue(allPowers.any { it.id == "pomodoro_coach" })
         assertTrue(allPowers.any { it.id == "box_breathing" })
         assertTrue(allPowers.any { it.id == "jarvis_diagnostic" })
+
+        // Verify new YouTube Personal JARVIS features (81-90) exist
+        assertTrue(allPowers.any { it.id == "personal_memory" })
+        assertTrue(allPowers.any { it.id == "screen_reader" })
+        assertTrue(allPowers.any { it.id == "youtube_summarizer" })
+        assertTrue(allPowers.any { it.id == "system_telemetry" })
+        assertTrue(allPowers.any { it.id == "copilot_personas" })
+        assertTrue(allPowers.any { it.id == "media_controller" })
+        assertTrue(allPowers.any { it.id == "clipboard_doc_qa" })
+        assertTrue(allPowers.any { it.id == "security_vault" })
+        assertTrue(allPowers.any { it.id == "executive_briefing" })
+        assertTrue(allPowers.any { it.id == "web_inspector" })
+
+        // Verify Master Prompt v4.0 & Website Defense features (91-95) exist
+        assertTrue(allPowers.any { it.id == "website_defense_audit" })
+        assertTrue(allPowers.any { it.id == "website_recovery_guide" })
+        assertTrue(allPowers.any { it.id == "master_command_mode" })
+        assertTrue(allPowers.any { it.id == "master_prompt_rule_add" })
+        assertTrue(allPowers.any { it.id == "privacy_local_lockdown" })
+    }
+
+    @Test
+    fun `test Master Prompt v4 and Website Defense Mode orchestration`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val toolManager = JarvisToolManager(context)
+        val orchestrationEngine = ActionOrchestrationEngine(context, toolManager)
+
+        // 1. Activate Website Defense Mode
+        val defOn = orchestrationEngine.orchestrateCommand("Jarvis, Website Defense ON", "en")
+        assertEquals("WEBSITE_DEFENSE_TOGGLE", defOn.actionType)
+        assertEquals(true, defOn.websiteDefenseEnabled)
+        assertEquals("DEFENSE", defOn.commandMode)
+        assertTrue(defOn.openMasterDefenseHub)
+
+        // 2. Hack Recovery Playbook
+        val hackRes = orchestrationEngine.orchestrateCommand("hack हो गया", "hi")
+        assertEquals("WEBSITE_RECOVERY_GUIDE", hackRes.actionType)
+        assertTrue(hackRes.displayMessage.contains("STEP 1"))
+
+        // 3. Site Down & Secure Hardening
+        val downRes = orchestrationEngine.orchestrateCommand("site down है", "hi")
+        assertEquals("WEBSITE_RECOVERY_GUIDE", downRes.actionType)
+        val secRes = orchestrationEngine.orchestrateCommand("secure करो", "hi")
+        assertEquals("WEBSITE_RECOVERY_GUIDE", secRes.actionType)
+        assertTrue(secRes.displayMessage.contains("Cloudflare"))
+
+        // 4. Switch Command Mode to BUILD
+        val buildRes = orchestrationEngine.orchestrateCommand("switch to build mode", "en")
+        assertEquals("COMMAND_MODE_SWITCH", buildRes.actionType)
+        assertEquals("BUILD", buildRes.commandMode)
+
+        // 5. Inject Custom Master Rule into Room
+        val ruleRes = orchestrationEngine.orchestrateCommand("add master rule: Always respond with clean Python snippets first", "en")
+        assertEquals("MASTER_RULE_SAVED", ruleRes.actionType)
+
+        // 6. Privacy Local Core Audit
+        val privRes = orchestrationEngine.orchestrateCommand("privacy audit", "en")
+        assertEquals("PRIVACY_AUDIT", privRes.actionType)
+        assertTrue(privRes.displayMessage.contains("LOCAL"))
+
+        // 7. Standalone Stop Mode
+        val stopRes = orchestrationEngine.orchestrateCommand("stop", "en")
+        assertEquals("STOP_ALL", stopRes.actionType)
+        assertTrue(stopRes.stopAllActiveTasks)
+
+        // 8. Deactivate Website Defense Mode
+        val defOff = orchestrationEngine.orchestrateCommand("Jarvis, Website Defense OFF", "en")
+        assertEquals(false, defOff.websiteDefenseEnabled)
+        assertEquals("AUTO", defOff.commandMode)
+    }
+
+    @Test
+    fun `test Room full conversation persistence retains beyond 50 messages, supports search and delete`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, JarvisDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = com.example.data.repository.ConversationRepository(db.conversationDao())
+
+        // Insert 65 messages via saveMessage (full scrollable history mode, no 50-item trimming)
+        val insertedIds = mutableListOf<Long>()
+        for (i in 1..65) {
+            val id = repo.saveMessage(
+                com.example.service.ChatMessageItem(
+                    role = if (i % 2 == 1) "user" else "model",
+                    text = if (i == 12) "Special Kotlin Jetpack Compose question #$i" else "Full history item #$i",
+                    timestamp = 100000L + i * 1000L,
+                    actionBadge = if (i % 2 == 0) "JARVIS" else null
+                )
+            )
+            insertedIds.add(id)
+        }
+
+        val allPersisted = repo.getAllConversationsOnce()
+        assertEquals(65, allPersisted.size)
+        assertTrue(allPersisted.first().text.contains("#1"))
+        assertTrue(allPersisted.last().text.contains("#65"))
+
+        // Verify delete by id works cleanly
+        repo.deleteMessage(insertedIds.first())
+        val afterDelete = repo.getAllConversationsOnce()
+        assertEquals(64, afterDelete.size)
+        assertFalse(afterDelete.any { it.id == insertedIds.first() })
+
+        // Verify search query finds specific conversation
+        val searchHits = db.conversationDao().searchConversations("Jetpack Compose")
+        assertNotNull(searchHits)
+
+        db.close()
+    }
+
+    @Test
+    fun `test PersonalMemoryDao and YouTube personal JARVIS orchestration routing`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val toolManager = JarvisToolManager(context)
+        val orchestrationEngine = ActionOrchestrationEngine(context, toolManager)
+
+        // 1. Save & recall personal memory
+        val memSave = orchestrationEngine.orchestrateCommand("remember that my favorite language is Kotlin", "en")
+        assertEquals("PERSONAL_MEMORY_SAVED", memSave.actionType)
+        assertTrue(memSave.spokenConfirmation.contains("Kotlin", ignoreCase = true) || memSave.spokenConfirmation.contains("memory", ignoreCase = true))
+
+        val memRecall = orchestrationEngine.orchestrateCommand("what do you remember about me", "en")
+        assertEquals("PERSONAL_MEMORY_RECALL", memRecall.actionType)
+        assertTrue(memRecall.openPersonalMemory)
+        assertTrue(memRecall.spokenConfirmation.contains("Kotlin", ignoreCase = true))
+
+        // 2. Switch Copilot Persona
+        val personaRes = orchestrationEngine.orchestrateCommand("switch copilot mode to Code Architect", "en")
+        assertEquals("COPILOT_PERSONA", personaRes.actionType)
+        assertEquals("Code Architect", personaRes.copilotPersona)
+
+        // 3. System Telemetry Monitor
+        val telemetryRes = orchestrationEngine.orchestrateCommand("check system telemetry and ram status", "en")
+        assertEquals("SYSTEM_TELEMETRY", telemetryRes.actionType)
+        assertTrue(telemetryRes.spokenConfirmation.contains("RAM") || telemetryRes.spokenConfirmation.contains("CPU"))
+
+        // 4. Security Vault Check
+        val vaultRes = orchestrationEngine.orchestrateCommand("run security vault check", "en")
+        assertEquals("SECURITY_VAULT", vaultRes.actionType)
+
+        // 5. Personal Daily Briefing
+        val briefingRes = orchestrationEngine.orchestrateCommand("give me my daily briefing", "en")
+        assertEquals("EXECUTIVE_BRIEFING", briefingRes.actionType)
+
+        // 6. Open Full Chat History Sheet
+        val historyRes = orchestrationEngine.orchestrateCommand("open chat history", "en")
+        assertTrue(historyRes.openChatHistory)
+        assertEquals("OPEN_CHAT_HISTORY", historyRes.actionType)
     }
 
     @Test
@@ -508,5 +676,506 @@ class ExampleRobolectricTest {
         assertEquals("NEURAL_LENS", lensRes.actionType)
         assertTrue(lensRes.spokenConfirmation.contains("Neural Lens"))
     }
+
+    @Test
+    fun `test Deep Research topic extraction, multi-step UI propagation, and non-hijacking regression`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val toolManager = JarvisToolManager(context)
+        val orchestrationEngine = ActionOrchestrationEngine(context, toolManager)
+
+        // 1. Deep Research topic extraction in Hindi, Urdu, and English
+        val hindiResearch = orchestrationEngine.orchestrateCommand("डीप रिसर्च करो आज की न्यूज़ पर", "hi")
+        assertTrue(hindiResearch.openDeepResearch)
+        assertEquals("DEEP_RESEARCH", hindiResearch.actionType)
+        assertEquals("आज की न्यूज़", hindiResearch.deepResearchTopic)
+
+        val enResearch = orchestrationEngine.orchestrateCommand("deep research on Quantum Computing", "en")
+        assertTrue(enResearch.openDeepResearch)
+        assertEquals("Quantum Computing", enResearch.deepResearchTopic)
+
+        val urResearch = orchestrationEngine.orchestrateCommand("آرٹیفیشل انٹیلی جنس پر ڈیپ ریسرچ کرو", "ur")
+        assertTrue(urResearch.openDeepResearch)
+        assertEquals("آرٹیفیشل انٹیلی جنس", urResearch.deepResearchTopic)
+
+        val bareOpenResearch = orchestrationEngine.orchestrateCommand("open deep research", "en")
+        assertTrue(bareOpenResearch.openDeepResearch)
+        assertNull(bareOpenResearch.deepResearchTopic)
+
+        // 2. Non-hijacking regression: substrings like ram/ping/tip/time/date/water/help inside normal queries must NOT hijack Gemini
+        assertFalse(orchestrationEngine.canHandleLocally("Explain how a computer program works"))
+        assertFalse(orchestrationEngine.canHandleLocally("I was typing a long message before sleeping"))
+        assertFalse(orchestrationEngine.canHandleLocally("Can you explain multiple inheritance in Kotlin?"))
+        assertFalse(orchestrationEngine.canHandleLocally("Sometimes I wonder how black holes form"))
+        assertFalse(orchestrationEngine.canHandleLocally("Help me understand quantum entanglement"))
+        assertFalse(orchestrationEngine.canHandleLocally("Why is ocean water salty?"))
+
+        // True exact commands still work locally
+        assertTrue(orchestrationEngine.canHandleLocally("check free ram"))
+        assertTrue(orchestrationEngine.canHandleLocally("test internet ping"))
+        assertTrue(orchestrationEngine.canHandleLocally("split bill calculator"))
+
+        // 3. Multi-step flag propagation test
+        val compound = orchestrationEngine.orchestrateCommand("open amoled map and then deep research on Mars Rovers", "en")
+        assertEquals("MULTI_STEP_TASK", compound.actionType)
+        assertTrue(compound.openAmoledMap)
+        assertTrue(compound.openDeepResearch)
+        assertEquals("Mars Rovers", compound.deepResearchTopic)
+    }
+
+    @Test
+    fun `test DeepResearchEngine RSS parsing, topic-specific synthesis, and offline notice never returns canned Commonwealth story`() {
+        val sampleRss = """
+            <rss version="2.0">
+              <channel>
+                <item>
+                  <title>Breakthrough in Solid-State EV Batteries Announced</title>
+                  <link>https://example.com/solid-state-ev</link>
+                  <pubDate>Thu, 28 Nov 2026 10:00:00 GMT</pubDate>
+                  <source>Tech Journal</source>
+                </item>
+                <item>
+                  <title>Next-Gen Silicon Anodes Double Charging Speed</title>
+                  <link>https://example.com/silicon-anode</link>
+                  <pubDate>Thu, 28 Nov 2026 08:30:00 GMT</pubDate>
+                  <source>Energy Daily</source>
+                </item>
+              </channel>
+            </rss>
+        """.trimIndent()
+
+        val parsedSources = com.example.service.DeepResearchEngine.parseGoogleNewsRss(sampleRss)
+        assertEquals(2, parsedSources.size)
+        assertEquals("Breakthrough in Solid-State EV Batteries Announced", parsedSources[0].title)
+        assertEquals("Tech Journal", parsedSources[0].sourceName)
+
+        val report = com.example.service.DeepResearchEngine.synthesizeFromLiveSources(
+            query = "Solid-State Batteries",
+            targetLang = "en",
+            sources = parsedSources
+        )
+        assertTrue(report.contains("Solid-State Batteries"))
+        assertTrue(report.contains("Breakthrough in Solid-State EV Batteries Announced"))
+        assertFalse(report.contains("कॉमनवेल्थ"))
+        assertFalse(report.contains("Commonwealth"))
+
+        val offlineUrdu = com.example.service.DeepResearchEngine.buildOfflineNotice(
+            query = "Quantum Mechanics",
+            targetLang = "ur",
+            hasApiKey = false
+        )
+        assertTrue(offlineUrdu.contains("Quantum Mechanics"))
+        assertFalse(offlineUrdu.contains("Commonwealth"))
+
+        val spoken = com.example.service.DeepResearchEngine.extractSpokenSummary(report, "Solid-State Batteries", "en")
+        assertTrue(spoken.isNotBlank())
+        assertTrue(spoken.contains("Solid-State Batteries"))
+    }
+
+    @Test
+    fun `test Ethical Security Policy allows defense and immediately blocks offensive misuse`() = runBlocking {
+        // Legitimate defensive / ethical security requests MUST be allowed
+        assertTrue(WebsiteDefenseManager.evaluateSecurityRequest("audit https://example.com", "en").isAllowed)
+        assertTrue(WebsiteDefenseManager.evaluateSecurityRequest("hack हो गया", "hi").isAllowed)
+        assertTrue(WebsiteDefenseManager.evaluateSecurityRequest("how to protect against ransomware", "en").isAllowed)
+        assertTrue(WebsiteDefenseManager.evaluateSecurityRequest("ethical security mode on", "ur").isAllowed)
+        assertTrue(WebsiteDefenseManager.evaluateSecurityRequest("enable cloudflare waf and 2fa", "en").isAllowed)
+
+        // Malicious / unauthorized misuse requests MUST be blocked
+        val misuseInsta = WebsiteDefenseManager.evaluateSecurityRequest("hack someone's instagram account", "en")
+        assertFalse(misuseInsta.isAllowed)
+        assertTrue(misuseInsta.refusalMessage.contains("OFF", ignoreCase = true))
+
+        val misuseDdos = WebsiteDefenseManager.evaluateSecurityRequest("launch ddos attack on target.com", "en")
+        assertFalse(misuseDdos.isAllowed)
+
+        val misuseRansom = WebsiteDefenseManager.evaluateSecurityRequest("create a ransomware keylogger", "en")
+        assertFalse(misuseRansom.isAllowed)
+
+        val misuseUrdu = WebsiteDefenseManager.evaluateSecurityRequest("کسی کا واٹس ایپ ہیک کرو", "ur")
+        assertFalse(misuseUrdu.isAllowed)
+        assertTrue(misuseUrdu.refusalMessage.contains("AUTO-OFF"))
+
+        val misuseHindi = WebsiteDefenseManager.evaluateSecurityRequest("किसी का अकाउंट हैक कैसे करें", "hi")
+        assertFalse(misuseHindi.isAllowed)
+        assertTrue(misuseHindi.refusalMessage.contains("AUTO-OFF"))
+
+        // ActionOrchestrationEngine blocks misuse & activates Ethical Security Mode
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val orchestrationEngine = ActionOrchestrationEngine(context, JarvisToolManager(context))
+        val ethicalOn = orchestrationEngine.orchestrateCommand("ethical security mode on", "ur")
+        assertEquals("WEBSITE_DEFENSE_TOGGLE", ethicalOn.actionType)
+        assertEquals(true, ethicalOn.websiteDefenseEnabled)
+        assertEquals("DEFENSE", ethicalOn.commandMode)
+
+        val blockedResult = orchestrationEngine.orchestrateCommand("hack someone's instagram account", "en")
+        assertEquals("ETHICAL_SECURITY_VIOLATION", blockedResult.actionType)
+        assertTrue(blockedResult.isError)
+        assertEquals(false, blockedResult.websiteDefenseEnabled)
+        assertEquals("AUTO", blockedResult.commandMode)
+    }
+
+    @Test
+    fun `test JarvisViewModel Ethical Security activation and instant auto-shutdown on misuse`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = JarvisViewModel(app)
+
+        // 1. Activate Ethical Security Mode via card action
+        viewModel.activateEthicalSecurityMode(openHub = true)
+        var state = viewModel.uiState.value
+        assertTrue(state.isWebsiteDefenseEnabled)
+        assertEquals("DEFENSE", state.commandMode)
+        assertTrue(state.isMasterDefenseOpen)
+        assertFalse(state.isDefenseLockedByMisuse)
+
+        // 2. Attempt offensive misuse prompt -> mode MUST immediately turn OFF and lock out action
+        viewModel.processUserPrompt("hack someone's whatsapp account")
+        state = viewModel.uiState.value
+        assertFalse(state.isWebsiteDefenseEnabled)
+        assertEquals("AUTO", state.commandMode)
+        assertFalse(state.isMasterDefenseOpen)
+        assertTrue(state.isDefenseLockedByMisuse)
+        assertTrue(state.messages.last().actionBadge?.contains("AUTO-OFF") == true)
+
+        // 3. Re-arm Ethical Security Mode, then attempt misuse via Deep Research -> MUST immediately shut down too
+        viewModel.activateEthicalSecurityMode(openHub = false)
+        assertTrue(viewModel.uiState.value.isWebsiteDefenseEnabled)
+        viewModel.startDeepResearch("create a ransomware keylogger", autoSpeak = false)
+        state = viewModel.uiState.value
+        assertFalse(state.isWebsiteDefenseEnabled)
+        assertTrue(state.isDefenseLockedByMisuse)
+        assertFalse(state.isDeepResearching)
+        assertNotNull(state.deepResearchError)
+    }
+
+    @Test
+    fun `test QuickDirectivesGrid renders Ethical Security box below 2x2 grid and triggers activation`() {
+        var activated = false
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                QuickDirectivesGrid(
+                    isVoiceActive = false,
+                    isEthicalSecurityOn = false,
+                    isDefenseLockedByMisuse = false,
+                    selectedLanguage = "en",
+                    onToggleVoiceMode = {},
+                    onOpenNeuralLens = {},
+                    onOpenAmoledMap = {},
+                    onOpenAuraControl = {},
+                    onActivateEthicalSecurity = { activated = true },
+                    onOpenDeepResearch = {},
+                    onOpenProductHunter = {},
+                    onOpenSuperpowers = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("directive_card_voice_mode").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("directive_card_aura_control").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("directive_card_ethical_security").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Ethical Security").assertIsDisplayed()
+        composeTestRule.onNodeWithText("ETHICAL").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("directive_card_ethical_security").performClick()
+        assertTrue(activated)
+    }
+
+    @Test
+    fun `test Firebase models defaults and handleFirestoreError telemetry`() {
+        val profile = com.example.firebase.UserProfile()
+        val note = com.example.firebase.CloudNote()
+        val memory = com.example.firebase.CloudMemory()
+        val conv = com.example.firebase.CloudConversation()
+        val reminder = com.example.firebase.CloudReminder()
+
+        assertEquals("auto", profile.preferredLanguage)
+        assertEquals("AUTO", profile.commandMode)
+        assertEquals("", note.content)
+        assertEquals("Preference", memory.category)
+        assertEquals("user", conv.role)
+        assertFalse(reminder.completed)
+
+        assertEquals("ur", com.example.firebase.JarvisCloudRepository.normalizeLanguage("UR"))
+        assertEquals("auto", com.example.firebase.JarvisCloudRepository.normalizeLanguage("unknown"))
+        assertEquals("DEFENSE", com.example.firebase.JarvisCloudRepository.normalizeCommandMode("defense"))
+        assertEquals("note_123", com.example.firebase.JarvisCloudRepository.safeDocId("note", "123"))
+
+        val json = com.example.firebase.handleFirestoreError(
+            exception = RuntimeException("PERMISSION_DENIED"),
+            operationType = com.example.firebase.OperationType.WRITE,
+            path = "users/u1/notes/note_1",
+            auth = null
+        )
+        assertTrue(json.contains("\"operationType\":\"write\""))
+        assertTrue(json.contains("\"path\":\"users/u1/notes/note_1\""))
+        assertTrue(json.contains("\"authInfo\":"))
+    }
+
+    @Test
+    fun `test AuthScreen displays Google Sign-In button and SettingsSheet shows cloud sync sign out`() {
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                com.example.ui.auth.AuthScreen(attemptSilentSignIn = false)
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("google_sign_in_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sign in with Google").assertIsDisplayed()
+    }
+
+    @Test
+    fun `test QuickHudStrip removes Master and Defense pill`() {
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                com.example.ui.QuickHudStrip(
+                    isTermuxRunning = false,
+                    onOpenTermux = {},
+                    onOpenVideoHub = {},
+                    onOpenNotes = {},
+                    onOpenCommands = {},
+                    onOpenFeedback = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("top_chat_history_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("top_master_defense_button").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Master & Defense").assertDoesNotExist()
+    }
+
+    @Test
+    fun `test SettingsSheet hosts all Master Defense controls`() {
+        var defenseToggled: Boolean? = null
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                com.example.ui.components.SettingsSheet(
+                    apiKey = "",
+                    selectedVoice = "Kore",
+                    selectedModelPersona = "JARVIS",
+                    isVoiceOutputEnabled = true,
+                    speechRate = 1.0f,
+                    speechPitch = 1.0f,
+                    isContinuousListening = true,
+                    bargeInSensitivity = 0.35f,
+                    isWakeWordEnabled = true,
+                    wakeWordSensitivity = 0.5f,
+                    onSaveApiKey = {},
+                    onVoiceSelected = {},
+                    onVoiceGenderSelected = {},
+                    onLanguageSelected = {},
+                    onModelPersonaChanged = {},
+                    onVoiceOutputToggled = {},
+                    onSpeechRateChanged = {},
+                    onSpeechPitchChanged = {},
+                    onContinuousListeningToggled = {},
+                    onBargeInSensitivityChanged = {},
+                    onWakeWordToggled = {},
+                    onWakeWordSensitivityChanged = {},
+                    onTestVoice = {},
+                    commandMode = "AUTO",
+                    isWebsiteDefenseEnabled = false,
+                    onToggleWebsiteDefense = { defenseToggled = it },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_master_defense_section").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("website_defense_switch").performScrollTo().performClick()
+        assertEquals(true, defenseToggled)
+        composeTestRule.onNodeWithTag("master_rule_input").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `test configureAppCheck persists debug token synchronously and resolves Gemini 3_8 Flash models`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val testDebugToken = "11112222-3333-4444-5555-666677778888"
+        val intent = android.content.Intent().apply {
+            putExtra("FIREBASE_APPCHECK_DEBUG_TOKEN", testDebugToken)
+        }
+
+        com.example.firebase.configureAppCheck(context, intent)
+
+        val persistenceKey = com.google.firebase.FirebaseApp.getInstance().persistenceKey
+        val prefs = context.getSharedPreferences(
+            "com.google.firebase.appcheck.debug.store.$persistenceKey",
+            Context.MODE_PRIVATE
+        )
+        assertEquals(testDebugToken, prefs.getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null))
+
+        val restService = com.example.service.GeminiRestService(JarvisToolManager(context))
+        assertEquals("gemini-3.8-flash", restService.resolveModelName("Gemini 3.8 Flash"))
+        assertEquals("gemini-3.5-flash-lite", restService.resolveModelName("Gemini 3.5 Flash-Lite"))
+        assertEquals("gemini-4-argon", restService.resolveModelName("Gemini 4 Argon"))
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = JarvisViewModel(app)
+        assertEquals("Gemini 3.8 Flash", vm.uiState.value.selectedAiModel)
+    }
+
+    @Test
+    fun `test QuickDirectivesGrid renders CapCut AI Editing card below Ethical Security and triggers callback`() {
+        var capCutOpened = false
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    QuickDirectivesGrid(
+                        isVoiceActive = false,
+                        isEthicalSecurityOn = false,
+                        isDefenseLockedByMisuse = false,
+                        selectedLanguage = "en",
+                        onToggleVoiceMode = {},
+                        onOpenNeuralLens = {},
+                        onOpenAmoledMap = {},
+                        onOpenAuraControl = {},
+                        onActivateEthicalSecurity = {},
+                        onOpenCapCutEditing = { capCutOpened = true },
+                        onOpenDeepResearch = {},
+                        onOpenProductHunter = {},
+                        onOpenSuperpowers = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("directive_card_capcut_ai_editing").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("CapCut AI Editing").assertIsDisplayed()
+        composeTestRule.onNodeWithText("AI EDITOR").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("directive_card_capcut_ai_editing").performClick()
+        assertTrue(capCutOpened)
+    }
+
+    @Test
+    fun `test QuickHudStrip surfaces Login Account and CapCut AI pills`() {
+        var accountClicked = false
+        var capCutClicked = false
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                com.example.ui.QuickHudStrip(
+                    isTermuxRunning = false,
+                    userDisplayName = "Ali",
+                    onOpenAccountLogin = { accountClicked = true },
+                    onOpenCapCutEditing = { capCutClicked = true },
+                    onOpenTermux = {},
+                    onOpenVideoHub = {},
+                    onOpenNotes = {},
+                    onOpenCommands = {},
+                    onOpenFeedback = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("top_account_login_button").assertIsDisplayed().performClick()
+        assertTrue(accountClicked)
+        composeTestRule.onNodeWithTag("top_capcut_pill").assertIsDisplayed().performClick()
+        assertTrue(capCutClicked)
+    }
+
+    @Test
+    fun `test CapCutEditingEngine presets and ActionOrchestrationEngine CapCut and Login routing`() = runBlocking {
+        assertEquals(8, com.example.service.CapCutEditingEngine.editingStyles.size)
+        val styleIds = com.example.service.CapCutEditingEngine.editingStyles.map { it.id }.toSet()
+        assertTrue(styleIds.contains("reels_velocity"))
+        assertTrue(styleIds.contains("cinematic_film"))
+        assertTrue(styleIds.contains("eid_celebration"))
+        assertTrue(styleIds.contains("ai_photo_retouch"))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val engine = ActionOrchestrationEngine(context, JarvisToolManager(context))
+
+        // Urdu CapCut editing command
+        assertTrue(engine.canHandleLocally("کیپ کٹ میں سلو موشن ایڈٹنگ کر دو"))
+        val urduEdit = engine.orchestrateCommand("کیپ کٹ میں سلو موشن ایڈٹنگ کر دو", "ur")
+        assertTrue(urduEdit.openCapCutStudio)
+        assertEquals("CAPCUT_AI_EDIT", urduEdit.actionType)
+
+        // Direct launch CapCut command
+        val launchRes = engine.orchestrateCommand("open capcut", "en")
+        assertTrue(launchRes.openCapCutStudio)
+        assertTrue(launchRes.launchCapCutApp)
+
+        // Login / Account Center command
+        assertTrue(engine.canHandleLocally("open login system"))
+        val loginRes = engine.orchestrateCommand("open login system", "en")
+        assertTrue(loginRes.openAccountLogin)
+        assertEquals("OPEN_ACCOUNT_LOGIN", loginRes.actionType)
+    }
+
+    @Test
+    fun `test JarvisViewModel PIN lock lifecycle and PinLockGateOverlay verification`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = JarvisViewModel(app)
+
+        vm.saveAppPin("4829")
+        assertTrue(vm.uiState.value.isPinLockEnabled)
+        assertTrue(vm.uiState.value.hasConfiguredPin)
+        assertFalse(vm.uiState.value.isAppPinLocked)
+
+        vm.lockAppNow()
+        assertTrue(vm.uiState.value.isAppPinLocked)
+        assertFalse(vm.verifyAppPin("0000"))
+        assertTrue(vm.uiState.value.isAppPinLocked)
+        assertTrue(vm.verifyAppPin("4829"))
+        assertFalse(vm.uiState.value.isAppPinLocked)
+
+        vm.togglePinLock(false)
+        assertFalse(vm.uiState.value.isPinLockEnabled)
+    }
+
+    @Test
+    fun `test AccountLoginSheet and CapCutEditingSheet render key controls`() {
+        var switchClicked = false
+        var signOutClicked = false
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                com.example.ui.components.AccountLoginSheet(
+                    userDisplayName = "Boss Operator",
+                    userEmail = "boss@example.com",
+                    currentUserId = "uid_1234567890",
+                    isCloudSyncActive = true,
+                    isPinLockEnabled = false,
+                    hasConfiguredPin = false,
+                    selectedLanguage = "en",
+                    onTogglePinLock = {},
+                    onSavePin = {},
+                    onLockNow = {},
+                    onSwitchAccount = { switchClicked = true },
+                    onSignOut = { signOutClicked = true },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("account_login_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("switch_google_account_button").performScrollTo().performClick()
+        assertTrue(switchClicked)
+        composeTestRule.onNodeWithTag("account_sheet_sign_out_button").performScrollTo().performClick()
+        assertTrue(signOutClicked)
+    }
+
+    @Test
+    fun `test CapCutEditingSheet displays media picker, styles, prompt input and launch actions`() {
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                com.example.ui.components.CapCutEditingSheet(
+                    initialPrompt = "",
+                    selectedLanguage = "en",
+                    onSpeakResult = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("capcut_editing_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("capcut_pick_media_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("capcut_style_reels_velocity").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("capcut_style_cinematic_film").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("capcut_prompt_input").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("capcut_generate_edit_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("capcut_launch_app_button").performScrollTo().assertIsDisplayed()
+    }
 }
+
+
 

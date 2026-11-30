@@ -18,6 +18,7 @@ import android.os.Environment
 import android.os.StatFs
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
@@ -548,7 +549,7 @@ class JarvisSuperpowersManager(private val context: Context) {
             "translate_phrase", "live_translator" -> {
                 val phrase = args["text"]?.toString() ?: ""
                 val target = args["target_language"]?.toString() ?: "urdu"
-                val translation = translateMock(phrase, target)
+                val translation = translateLive(phrase, target)
                 val spoken = when {
                     isUrdu -> "ترجمہ: $translation"
                     isHindi -> "अनुवाद: $translation"
@@ -764,7 +765,12 @@ class JarvisSuperpowersManager(private val context: Context) {
 
     private fun triggerFakeRescueRingtone() {
         try {
-            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 300, 500, 300, 500), -1))
             } else {
@@ -814,35 +820,34 @@ class JarvisSuperpowersManager(private val context: Context) {
         }
     }
 
-    private fun fetchTopHeadlines(category: String): String {
-        return "1. Next-gen AI models achieve real-time autonomous multimodal capabilities. 2. Mobile quantum encryption protocols tested for consumer devices. 3. Global renewable grid sets new record efficiency."
+    private suspend fun fetchTopHeadlines(category: String): String = withContext(Dispatchers.IO) {
+        try {
+            val encoded = URLEncoder.encode(category.ifBlank { "World Technology" }, "UTF-8")
+            val url = URL("https://news.google.com/rss/search?q=$encoded&hl=en-US&gl=US&ceid=US:en")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            conn.setRequestProperty("User-Agent", "JarvisAndroidAssistant/2.0")
+            if (conn.responseCode == 200) {
+                val xml = conn.inputStream.bufferedReader().use { it.readText() }
+                val items = DeepResearchEngine.parseGoogleNewsRss(xml, limit = 3)
+                if (items.isNotEmpty()) {
+                    return@withContext items.mapIndexed { idx, s -> "${idx + 1}. ${s.title}" }.joinToString(" ")
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "Headlines fetch error: ${e.message}")
+        }
+        "Unable to fetch live $category headlines right now. Please verify internet connectivity."
     }
 
     private fun solveMathExpression(exp: String): String {
         val clean = exp.replace("x", "*").replace("X", "*")
         return try {
-            val tokens = clean.split("+", "-", "*", "/")
-            if (clean.contains("+")) {
-                val a = tokens[0].trim().toDouble()
-                val b = tokens[1].trim().toDouble()
-                (a + b).toString()
-            } else if (clean.contains("*")) {
-                val a = tokens[0].trim().toDouble()
-                val b = tokens[1].trim().toDouble()
-                (a * b).toString()
-            } else if (clean.contains("/")) {
-                val a = tokens[0].trim().toDouble()
-                val b = tokens[1].trim().toDouble()
-                if (b != 0.0) String.format(Locale.US, "%.2f", a / b) else "Undefined (divide by zero)"
-            } else if (clean.contains("-")) {
-                val a = tokens[0].trim().toDouble()
-                val b = tokens[1].trim().toDouble()
-                (a - b).toString()
-            } else {
-                clean
-            }
+            val result = SimpleMathParser.evaluate(clean)
+            if (result % 1.0 == 0.0) result.toLong().toString() else String.format(Locale.US, "%.2f", result)
         } catch (e: Exception) {
-            "42"
+            "Invalid expression"
         }
     }
 
@@ -853,24 +858,80 @@ class JarvisSuperpowersManager(private val context: Context) {
         return "• Action: $clean\n• Priority: High\n• Status: Ready for execution"
     }
 
-    private fun translateMock(phrase: String, target: String): String {
-        val t = target.lowercase()
-        return when {
-            t.contains("ur") -> "آپ کا بہت شکریہ، میں آپ کی کیا مدد کر سکتا ہوں؟"
-            t.contains("hi") -> "आपका बहुत धन्यवाद, मैं आपकी क्या सहायता कर सकता हूँ?"
-            t.contains("ar") -> "شكراً جزيلاً لك، كيف يمكنني مساعدتك؟"
-            else -> "Thank you very much. How may I assist you today, sir?"
+    private suspend fun translateLive(phrase: String, target: String): String = withContext(Dispatchers.IO) {
+        val cleanPhrase = phrase.trim()
+        if (cleanPhrase.isBlank()) return@withContext "Please provide a phrase to translate."
+        val targetCode = when {
+            target.contains("ur", ignoreCase = true) -> "ur"
+            target.contains("hi", ignoreCase = true) -> "hi"
+            target.contains("ar", ignoreCase = true) -> "ar"
+            target.contains("pa", ignoreCase = true) -> "pa"
+            else -> "en"
         }
+        val sourceCode = when {
+            cleanPhrase.any { it in '\u0600'..'\u06FF' } -> "ur"
+            cleanPhrase.any { it in '\u0900'..'\u097F' } -> "hi"
+            else -> "en"
+        }
+        if (sourceCode == targetCode) return@withContext cleanPhrase
+        try {
+            val encoded = URLEncoder.encode(cleanPhrase, "UTF-8")
+            val url = URL("https://api.mymemory.translated.net/get?q=$encoded&langpair=$sourceCode|$targetCode")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            if (conn.responseCode == 200) {
+                val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                val translated = json.optJSONObject("responseData")?.optString("translatedText")?.trim()
+                if (!translated.isNullOrBlank()) return@withContext translated
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "Translation API error: ${e.message}")
+        }
+        "Translation unavailable offline for \"$cleanPhrase\"."
     }
 
     private data class WordDefinition(val definition: String, val definitionUrdu: String, val definitionHindi: String, val synonyms: String)
 
-    private fun getDefinition(word: String): WordDefinition {
-        return WordDefinition(
-            definition = "The ability to acquire, understand, and apply knowledge and skills autonomously.",
-            definitionUrdu = "علم اور صلاحیتوں کو سمجھنے، حاصل کرنے اور برتنے کی ذہنی طاقت۔",
-            definitionHindi = "ज्ञान और कौशल को समझने और लागू करने की मानसिक क्षमता।",
-            synonyms = "Intellect, acumen, cognition, wisdom"
+    private suspend fun getDefinition(word: String): WordDefinition = withContext(Dispatchers.IO) {
+        val cleanWord = word.trim().ifBlank { "intelligence" }
+        try {
+            val encoded = URLEncoder.encode(cleanWord, "UTF-8")
+            val url = URL("https://api.dictionaryapi.dev/api/v2/entries/en/$encoded")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            if (conn.responseCode == 200) {
+                val arr = org.json.JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+                val entry = arr.optJSONObject(0)
+                val meanings = entry?.optJSONArray("meanings")
+                val firstMeaning = meanings?.optJSONObject(0)
+                val defs = firstMeaning?.optJSONArray("definitions")
+                val firstDef = defs?.optJSONObject(0)?.optString("definition")?.trim().orEmpty()
+                val synList = mutableListOf<String>()
+                val syns = firstMeaning?.optJSONArray("synonyms")
+                if (syns != null) {
+                    for (i in 0 until minOf(4, syns.length())) {
+                        synList.add(syns.optString(i))
+                    }
+                }
+                if (firstDef.isNotBlank()) {
+                    return@withContext WordDefinition(
+                        definition = firstDef,
+                        definitionUrdu = firstDef,
+                        definitionHindi = firstDef,
+                        synonyms = if (synList.isNotEmpty()) synList.joinToString(", ") else "N/A"
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "Dictionary API error: ${e.message}")
+        }
+        WordDefinition(
+            definition = "Live dictionary definition unavailable for '$cleanWord'. Please check internet connection.",
+            definitionUrdu = "'$cleanWord' کا آن لائن لغوی مطلب فی الحال دستیاب نہیں۔",
+            definitionHindi = "'$cleanWord' का ऑनलाइन शब्दकोश अर्थ अभी उपलब्ध नहीं है।",
+            synonyms = "N/A"
         )
     }
 }

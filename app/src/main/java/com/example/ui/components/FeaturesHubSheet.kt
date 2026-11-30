@@ -108,9 +108,10 @@ fun FeaturesHubSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
         ) {
-            // Header: 80 AI Superpowers
+            // Header: 95 AI Superpowers Hub
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -135,14 +136,14 @@ fun FeaturesHubSheet(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = if (isUrdu) "80 جدید اے آئی سپر پاورز" else if (isHindi) "80 आधुनिक एआई सुपरपावर्स" else "80 AI Superpowers Hub",
+                            text = if (isUrdu) "${features.size} جدید اے آئی سپر پاورز" else if (isHindi) "${features.size} आधुनिक एआई सुपरपावर्स" else "${features.size} AI Superpowers Hub",
                             color = JarvisTextPrimary,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                         Text(
-                            text = if (isUrdu) "تمام 80 فیچرز آواز اور کلک دونوں سے فعال ہیں" else if (isHindi) "सभी 80 फीचर्स आवाज़ और क्लिक दोनों से सक्रिय" else "All 80 tools runnable by voice or single tap",
+                            text = if (isUrdu) "تمام ${features.size} فیچرز آواز اور کلک دونوں سے فعال ہیں" else if (isHindi) "सभी ${features.size} फीचर्स आवाज़ और क्लिक दोनों से सक्रिय" else "All ${features.size} tools runnable by voice or single tap",
                             color = JarvisCyan,
                             fontSize = 11.sp
                         )
@@ -156,7 +157,7 @@ fun FeaturesHubSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Search Bar for 80 features
+            // Search Bar for 90 features
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -166,7 +167,7 @@ fun FeaturesHubSheet(
                     .testTag("superpowers_search_input"),
                 placeholder = {
                     Text(
-                        text = if (isUrdu) "80 فیچرز میں تلاش کریں (مثلاً: کرنسی، ویکیپیڈیا، الارم)…" else if (isHindi) "80 फीचर्स में खोजें…" else "Search 80 AI powers (e.g. Currency, Weather, Alarm)…",
+                        text = if (isUrdu) "${features.size} فیچرز میں تلاش کریں (مثلاً: میموری، اسکرین، کرنسی)…" else if (isHindi) "${features.size} फीचर्स में खोजें…" else "Search ${features.size} AI powers (e.g. Memory, Screen, Telemetry)…",
                         fontSize = 11.5.sp,
                         color = JarvisTextDim
                     )

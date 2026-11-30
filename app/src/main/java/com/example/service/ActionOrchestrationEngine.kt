@@ -46,9 +46,21 @@ data class OrchestrationResult(
     val openProductHunter: Boolean = false,
     val huntedProductData: Map<String, Any?> = emptyMap(),
     val openDeepResearch: Boolean = false,
+    val deepResearchTopic: String? = null,
     val openAmoledMap: Boolean = false,
     val openAuraControl: Boolean = false,
-    val openAiCam: Boolean = false
+    val openAiCam: Boolean = false,
+    val openChatHistory: Boolean = false,
+    val openPersonalMemory: Boolean = false,
+    val copilotPersona: String? = null,
+    val commandMode: String? = null,
+    val websiteDefenseEnabled: Boolean? = null,
+    val openMasterDefenseHub: Boolean = false,
+    val stopAllActiveTasks: Boolean = false,
+    val openCapCutStudio: Boolean = false,
+    val capCutEditPrompt: String? = null,
+    val launchCapCutApp: Boolean = false,
+    val openAccountLogin: Boolean = false
 )
 
 /**
@@ -126,7 +138,26 @@ class ActionOrchestrationEngine(
         JarvisToolDefinition("dnd_focus_mode", "Do Not Disturb Focus Mode", "Silence non-essential notifications with DND focus mode"),
         JarvisToolDefinition("polish_rambler_speech", "Rambler Speech Polisher", "Transform messy rambler dictation into structured executive action items"),
         JarvisToolDefinition("lookup_dictionary", "Dictionary & Etymology", "Instant word definitions, synonyms, and pronunciation"),
-        JarvisToolDefinition("flip_coin_or_dice", "Random Decision Maker", "Flip a coin (Heads/Tails) or roll a 6-sided dice")
+        JarvisToolDefinition("flip_coin_or_dice", "Random Decision Maker", "Flip a coin (Heads/Tails) or roll a 6-sided dice"),
+        // 10 YouTube Personal JARVIS Assistant Features (81-90)
+        JarvisToolDefinition("remember_personal_memory", "Long-Term Personal Memory", "Store and recall user profile, preferences, and facts in Room DB"),
+        JarvisToolDefinition("read_active_screen", "Active Screen Context Reader", "Read visible text on screen using Android Accessibility Service"),
+        JarvisToolDefinition("summarize_youtube_video", "YouTube Video Summarizer", "Inspect YouTube video links and summarize topics"),
+        JarvisToolDefinition("system_telemetry_monitor", "System Telemetry Monitor", "Audit CPU cores, RAM, free Storage, Battery temp, and Network"),
+        JarvisToolDefinition("switch_copilot_persona", "Specialized Copilot Personas", "Switch between Butler, Code Architect, Language Tutor, Study Buddy, Interview & Fitness Coach"),
+        JarvisToolDefinition("media_playback_control", "Spotify & Media Controller", "Control music playback (play, pause, next, previous) and launch Spotify"),
+        JarvisToolDefinition("analyze_clipboard_document", "Document & Clipboard Q&A", "Extract stats, URLs, emails, and summary from clipboard text"),
+        JarvisToolDefinition("security_vault_check", "Biometric Security Vault", "Verify device lockscreen PIN/biometric encryption status"),
+        JarvisToolDefinition("personal_daily_briefing", "Personal Executive Briefing", "Combine saved memories, reminders, notes, and battery into daily briefing"),
+        JarvisToolDefinition("inspect_web_article", "Web Article Inspector", "Inspect webpage titles and metadata for URLs"),
+        // 5 Master Prompt v4.0 & Website Defense Superpowers (91-95)
+        JarvisToolDefinition("website_defense_audit", "Website Defense Security Audit", "Audit HTTPS, latency, and CSP/HSTS/X-Frame headers on user website"),
+        JarvisToolDefinition("website_recovery_guide", "Website Recovery & Hardening", "Emergency downtime/hack recovery and Cloudflare/SSL/2FA setup playbook"),
+        JarvisToolDefinition("master_command_mode", "Master Prompt Command Modes", "Switch JARVIS output between Quick, Detail, Build, Termux, and Defense modes"),
+        JarvisToolDefinition("master_prompt_rule_add", "Master Prompt Custom Rules", "Inject expandable priority rules into JARVIS Master Prompt v4.0"),
+        JarvisToolDefinition("privacy_local_lockdown", "Privacy & Local Storage Audit", "Verify local-only Room DB storage and personal API isolation"),
+        JarvisToolDefinition("open_capcut_studio", "CapCut AI Editing Studio", "Create pro CapCut video & photo edit blueprints and launch CapCut"),
+        JarvisToolDefinition("open_account_login", "Account & Login Center", "Manage Google Sign-In session, switch accounts, PIN lock, or sign out")
     )
 
     /**
@@ -149,33 +180,39 @@ class ActionOrchestrationEngine(
         val lower = prompt.lowercase().trim()
 
         // Deep Research
-        if (containsAny(lower, "deep research", "ڈیپ ریسرچ", "रिसर्च", "research news", "latest news research", "today's news", "ताज़ा ख़बरें")) return true
+        if (containsAny(lower, "deep research", "ڈیپ ریسرچ", "डीप रिसर्च", "research news", "latest news research")) return true
 
         // AMOLED Map & Weather Radar
         if (containsAny(lower, "amoled map", "vector map", "radar map", "नक्शा", "میپ", "نقشہ")) return true
 
         // Aura Control & Holographic Orb Customization
-        if (containsAny(lower, "aura control", "orb customization", "change orb", "ऑर्ब", "آرب", "اورا کنٹرول")) return true
+        if (containsAny(lower, "aura control", "orb customization", "change orb", "ऑरा कंट्रोल", "ऑर्ब", "آرب", "اورا کنٹرول")) return true
 
         // Neural Lens & Camera Object Scan
         if (containsAny(lower, "neural lens", "camera scan", "स्कैन", "लेंस", "لینز", "کیمرہ اسکین")) return true
+
+        // CapCut AI Video & Photo Editing Studio
+        if (isCapCutEditingRequest(lower)) return true
+
+        // Account & Login System
+        if (isAccountLoginRequest(lower)) return true
 
         // AI Product Hunter & Web Shopping Navigator
         if (containsAny(lower,
             "product", "پروڈکٹ", "پروڈکٹس", "ڈھونڈ", "ڈھونڈو", "تلاش کرو", "خریدنا ہے", "خریدیں", "سستا", "سستی", "سستے",
             "ایمازون", "دراز", "علی ایکسپریس", "شاپنگ", "مارکیٹ", "ویب سائٹ سے", "ویب سائٹ پر لے جاؤ", "ویب سائٹ پر",
-            "amazon", "daraz", "aliexpress", "shopping", "shop for", "find product", "search product", "find me a", "find me ", "buy ", "price of",
+            "amazon", "daraz", "aliexpress", "shopping", "shop for", "find product", "search product", "find me a", "find me", "buy", "price of",
             "प्रोडक्ट", "खोजो", "सस्ता", "अमेज़न", "शॉपिंग", "दुकान", "खरीदना", "वेबसाइट पर ले जाओ"
         ) && !lower.contains("netflix") && !lower.contains("youtube") && !lower.contains("video")) return true
 
         // Flashlight / Torch
-        if (containsAny(lower, "torch", "flashlight", "टॉर्च", "ٹارچ", "लाइट", "फ्लैशलाइट", "चराग")) return true
+        if (containsAny(lower, "torch", "flashlight", "टॉर्च", "ٹارچ", "फ्लैशलाइट", "चराग")) return true
 
         // Battery
         if (containsAny(lower, "battery", "बैटरी", "بیٹری", "चार्जिंग", "charging", "device status")) return true
 
         // Volume
-        if (containsAny(lower, "volume", "आवाज", "आवाज़", "वॉल्यूम", "آواز", "والیوم", "mute", "unmute")) return true
+        if (containsAny(lower, "volume", "आवाज बढ़ा", "आवाज़ बढ़ा", "आवाज कम", "वॉल्यूम", "آواز تیز", "آواز کم", "والیوم", "mute", "unmute")) return true
 
         // App Launch
         if (lower.startsWith("open ") || lower.startsWith("launch ") ||
@@ -187,58 +224,96 @@ class ActionOrchestrationEngine(
             (containsAny(lower, " पर ", " میں ", " per ") && containsAny(lower, "सर्च", "سرچ", "search"))) return true
 
         // Notes
-        if (containsAny(lower, "create a note", "create note", "take note", "save note", "note this", "नोट लिखो", "नोट बनाओ", "याद रखना", "نوٹ لکھو", "read notes", "show notes", "मेरे नोट्स", "نوٹس پڑھو")) return true
+        if (containsAny(lower, "create a note", "create note", "take note", "save note", "note down", "नोट लिखो", "नोट बनाओ", "याद रखना", "نوٹ لکھو", "read notes", "read my notes", "show notes", "मेरे नोट्स", "نوٹس پڑھو")) return true
 
         // Reminders / Alarm
-        if (containsAny(lower, "remind me", "reminder", "alarm", "अलार्म", "रिमाइंडर", "याद दिलाना", "یاد دہانی")) return true
+        if (containsAny(lower, "remind me", "set reminder", "set alarm", "alarm", "अलार्म", "रिमाइंडर", "याद दिलाना", "یاد دہانی")) return true
 
         // Calculator
-        if (lower.startsWith("calculate ") || containsAny(lower, "हिसाब करो", "जोड़ो", "गुणा करो", "कैलकुलेट") ||
+        if (lower.startsWith("calculate ") || containsAny(lower, "हिसाब करो", "जोड़ो", "गुणा करो", "کैलकुलेट", "कैलकुलेट") ||
             isMathExpression(prompt)) return true
 
         // Time / Date
-        if (containsAny(lower, "time", "date", "समय", "तारीख", "وقت", "تاریخ")) return true
+        if (containsAny(lower, "current time", "what time", "time is it", "समय क्या हुआ", "टाइम क्या है", "وقت کیا ہوا", "ٹائم کیا",
+                "current date", "what is the date", "today's date", "todays date", "तारीख क्या है", "आज की तारीख", "تاریخ کیا ہے")) return true
 
         // Weather / Location
-        if (containsAny(lower, "weather", "मौसम", "موسم", "location", "लोकेशन", "لوکیشن")) return true
+        if (containsAny(lower, "weather", "मौसम", "موسم", "my location", "where am i", "मेरी लोकेशन", "میری لوکیشن")) return true
 
         // Settings
-        if (containsAny(lower, "wifi", "wi-fi", "bluetooth", "वाईफाई", "ब्लूटूथ", "وائی فائی", "بلوٹوتھ", "settings", "सेटिंग्स", "سیٹنگز")) return true
+        if (containsAny(lower, "wifi", "wi-fi", "bluetooth", "वाईफाई", "ब्लूटूथ", "وائی فائی", "بلوٹوتھ", "open settings", "settings", "सेटिंग्स", "سیٹنگز")) return true
 
         // Netflix / Video Hub
         if (containsAny(lower, "netflix", "नेटफ्लिक्स", "نیٹ فلکس", "video hub", "वीडियो हब", "ریلس", "reels", "scroll down", "next video")) return true
 
         // Termux / Python
-        if (containsAny(lower, "termux", "python", "پائتھن", "टर्मक्स", "पायथन")) return true
+        if (containsAny(lower, "termux", "ٹرمکس", "टर्मक्स") ||
+            (containsAny(lower, "python", "پائتھن", "पायथन") && containsAny(lower, "run", "start", "stop", "server", "app", "بناؤ", "چلاؤ", "بند", "बनाओ", "बंद"))) return true
 
         // Calling / Contact
-        if (lower.startsWith("call ") || containsAny(lower, "कॉल लगाओ", "कॉल करो", "فون ملاؤ", "کال کرو", "کال لگاؤ", "dial")) return true
+        if (lower.startsWith("call ") || containsAny(lower, "कॉल लगाओ", "कॉल करो", "फोन मिलाओ", "فون ملاؤ", "کال کرو", "کال لگاؤ", "dial")) return true
 
         // Voice / Language / Feedback / Standby
-        if (containsAny(lower, "voice gender", "female voice", "male voice", "زنانی آواز", "مردانہ آواز", "फीमेल", "मेल वॉयस",
-                "speak in", "اردو بولو", "हिंदी बोलो", "پنجابی بولو", "english", "feedback", "رائے", "فीडबैक", "sleep", "wake up", "exit", "सो जाओ", "जाग जाओ")) return true
+        if (containsAny(lower, "voice gender", "female voice", "male voice", "زنانی آواز", "مردانہ آواز", "फीमेल वॉयस", "मेल वॉयस",
+                "speak in punjabi", "speak in urdu", "speak in hindi", "speak in english",
+                "اردو بولو", "हिंदी बोलो", "پنجابی بولو", "انگلش بولو",
+                "feedback", "فیڈ بیک", "फीडबैक", "rate app",
+                "sleep", "so jao", "wake up", "jaag jao", "stop listening", "सो जाओ", "जाग जाओ", "سو جاؤ", "جاگ جاؤ")) return true
 
-        // Help / Identity
-        if (containsAny(lower, "who are you", "what can you do", "help", "तुम कौन हो", "आप क्या कर सकते", "मदद", "کون ہو", "کیا کر سکتے")) return true
+        // Help / Identity (only explicit assistant help, not "help me understand quantum computing")
+        if (lower == "help" || lower == "help me" ||
+            containsAny(lower, "who are you", "what can you do", "तुम कौन हो", "आप क्या कर सकते", "मदद करो", "مدد کرو", "کون ہو", "کیا کر سکتے")) return true
 
-        // 30 Authentic YouTube AI Assistant & JARVIS Superpowers
+        // Authentic JARVIS Superpowers
         if (containsAny(lower,
-            "wikipedia", "wiki", "ویکیپیڈیا", "विकिपीडिया", "launch", "open app", "ایپ کھولو", "ऐप खोलो",
-            "protocol red", "red protocol", "stealth", "اسٹیلتھ", "پروٹوکول", "स्टेल्थ",
-            "volume", "آواز تیز", "آواز کم", "والیوم", "वॉल्यूम", "brightness", "برائٹنس", "ब्राइटनेस",
-            "wifi", "bluetooth", "وائی فائی", "بلوٹوتھ", "selfie", "camera snap", "سیلفی", "तस्वीर खींचो",
-            "thermal", "battery health", "تھرمل", "حرارت", "ping", "internet speed", "لیٹنسی", "पिंग",
-            "morse", "strobe", "مورس کوڈ", "मोर्स कोड", "fake call", "rescue call", "ریسکیو کال", "झूठी कॉल",
-            "where am i", "gps", "my location", "مقام کہاں", "लोकेशन", "headlines", "news", "خبریں", "ताज़ा ख़बरें",
-            "voice memo", "record memo", "میمو ریکارڈ", "वॉइस मेमो", "whatsapp", "واٹس ایپ", "व्हाट्सएप",
-            "youtube", "یوٹیوب", "यूट्यूब", "calendar", "schedule", "شیڈول", "कैलेंडर",
-            "alarm", "الارم", "अलार्म", "timer", "ٹائمر", "टाइमर",
-            "storage", "ram", "میموری", "سٹوریج", "ip address", "آئی پی", "आईपी",
-            "math", "calculate", "حساب", "जोड़ो", "गुणा", "persona", "vocal profile",
-            "morning", "صبح بخیر", "शुभ प्रभात", "translate", "ترجمہ", "अनुवाद",
-            "qr code", "کیو آر", "dnd", "do not disturb", "ڈو ناٹ ڈسٹرب", "فوکس موڈ",
-            "rambler", "polish", "dictionary", "define", "مطلب", "অর্থ", "coin", "dice", "سکہ", "पासा"
+            "wikipedia", "wiki", "ویکیپیڈیا", "विकिपीडिया", "open app", "ایپ کھولو", "ऐप खोलो",
+            "protocol red", "red protocol", "stealth mode", "اسٹیلتھ موڈ", "پروٹوکول ریڈ", "प्रोटोकॉल रेड",
+            "brightness", "برائٹنس", "روشنائی", "ब्राइटनेस",
+            "selfie", "camera snap", "take a picture", "سیلفی", "تصویر کھینچو", "फोटो खींचो",
+            "thermal", "battery health", "حرارت", "تھرمل", "डिवाइस तापमान",
+            "ping", "internet speed", "latency", "لیٹنسی", "پنگ", "इंटरनेट स्पीड",
+            "morse", "strobe", "مورس کوڈ", "ایس او ایس", "मोर्स कोड",
+            "fake call", "rescue call", "ریسکیو کال", "جھوٹی کال", "मीटिंग से निकालो",
+            "gps location", "headlines", "news headlines", "breaking news", "خبریں", "تازہ ترین خبر", "ताज़ा ख़बरें",
+            "voice memo", "record memo", "میمو ریکارڈ", "وائس میمو", "वॉइस मेमो",
+            "whatsapp", "واٹس ایپ", "व्हाट्सएप", "youtube", "یوٹیوب", "यूट्यूब",
+            "calendar", "کैलेंडर", "کیلنڈر", "timer", "ٹائمر", "टाइमर",
+            "storage", "free ram", "check ram", "ram usage", "free memory", "memory usage", "سٹوریج", "रैम", "स्टोरेज",
+            "ip address", "my ip", "آئی پی", "نیٹ ورک آئی پی", "आईपी एड्रेस",
+            "persona", "voice style", "good morning", "morning briefing", "صبح بخیر", "शुभ प्रभात",
+            "translate", "ترجمہ کرو", "ترجمہ", "अनुवाद",
+            "qr code", "کیو آر", "क्यूआर", "dnd", "do not disturb", "focus mode", "ڈو ناٹ ڈسٹرب", "فوکس موڈ", "डू नॉट डिस्टर्ब",
+            "polish", "rambler", "define", "meaning of", "مطلب بتاؤ", "کا معنی", "का अर्थ",
+            "flip a coin", "toss coin", "toss a coin", "coin flip", "roll a dice", "roll dice", "سکہ اچھالو", "पासा",
+            "currency", "convert usd", "کرنسی", "करंसी", "generate password", "create password", "پاس ورڈ", "पासवर्ड",
+            "drink water", "water tracker", "hydration", "پانی پی لیا", "पानी पिया",
+            "pomodoro", "پومودورو", "पोमोडोरो", "clipboard", "کلپ بورڈ", "क्लिपबोर्ड",
+            "split bill", "tip calculator", "calculate tip", "بل تقسیم", "बिल बाटो",
+            "box breathing", "سانس کی ورزش", "बॉक्स ब्रीदिंग",
+            "summarize text", "tldr", "خلاصہ کرو", "sleep cycle", "نیند کا وقت", "स्लीप साइकिल",
+            "siren", "emergency whistle", "سائرن", "सायरन", "diagnostic", "self check", "سسٹم چیک", "डायग्नोस्टिक",
+            "remember that", "what do you remember", "recall memory", "recall personal memory", "show personal memories", "memory vault", "personal memory hub", "ذاتی میموری والٹ", "یاد رکھو کہ", "याद रखो कि",
+            "read my screen", "read screen", "summarize screen", "اسکرین پڑھو", "स्क्रीन पढ़ो",
+            "summarize youtube", "youtube summary", "ویڈیو کا خلاصہ", "वीडियो सारांश",
+            "telemetry", "system telemetry", "ٹیلی میٹری", "टेलीमेट्री",
+            "copilot", "code architect", "language tutor", "study buddy", "interview coach", "fitness coach", "کوپائلٹ", "कोपायलट",
+            "next track", "previous track", "pause music", "play music", "spotify", "اسپاٹیفائی", "स्पॉटिफाई",
+            "analyze clipboard", "document qa", "inspect document", "کلپ بورڈ تجزیہ",
+            "security vault", "lock audit", "check security", "سیکیورٹی والٹ", "सिक्योरिटी वॉल्ट",
+            "daily briefing", "personal briefing", "executive briefing", "ذاتی بریفنگ", "दैनिक ब्रीफिंग",
+            "inspect webpage", "inspect url", "inspect link", "ویب انسپکٹر",
+            "chat history", "conversation history", "show history", "چیٹ ہسٹری", "پچھلی بات چیت", "चैट हिस्ट्री",
+            "website defense", "open defense hub", "defense hub", "master prompt", "command center",
+            "ethical security", "ethical hacking mode", "cyber defense", "ایتھیکل سیکیورٹی", "ایتھیکل ہیکنگ", "سائبر ڈیفنس", "एथिकल सिक्योरिटी", "साइबर डिफेंस",
+            "attack check", "check website security", "scan my site", "audit website",
+            "site down", "website down", "hack हो गया", "hack ho gaya", "website hacked", "ہیک ہو گیا",
+            "secure करो", "secure my site", "secure website", "security report", "report बनाओ", "رپورٹ بناؤ",
+            "quick mode", "detail mode", "build mode", "termux mode", "auto mode",
+            "add master rule", "master rule", "نیا اصول شامل", "नया नियम जोड़ो",
+            "privacy audit", "privacy status", "پرائیویسی آڈٹ", "प्राइवेसी ऑडिट"
         )) return true
+
+        if (lower == "stop" || lower == "रुको" || lower == "روکو") return true
 
         return false
     }
@@ -248,6 +323,17 @@ class ActionOrchestrationEngine(
      */
     suspend fun orchestrateCommand(rawPrompt: String, language: String): OrchestrationResult = withContext(Dispatchers.IO) {
         val cleaned = cleanPrompt(rawPrompt)
+        val policyCheck = WebsiteDefenseManager.evaluateSecurityRequest(cleaned, language)
+        if (!policyCheck.isAllowed) {
+            return@withContext OrchestrationResult(
+                spokenConfirmation = policyCheck.refusalMessage,
+                displayMessage = "🚫 ${policyCheck.shortBanner}",
+                actionType = "ETHICAL_SECURITY_VIOLATION",
+                isError = true,
+                websiteDefenseEnabled = false,
+                commandMode = "AUTO"
+            )
+        }
         val isHindi = language.lowercase().startsWith("hi") || cleaned.any { it in '\u0900'..'\u097F' }
         val isUrdu = language.lowercase().startsWith("ur") || cleaned.any { it in '\u0600'..'\u06FF' }
 
@@ -280,9 +366,27 @@ class ActionOrchestrationEngine(
         var openVideoHub = false
         var openNetflixHub = false
         var openFeedback = false
+        var openProductHunter = false
+        var huntedProductData: Map<String, Any?> = emptyMap()
+        var openDeepResearch = false
+        var deepResearchTopic: String? = null
+        var openAmoledMap = false
+        var openAuraControl = false
+        var openAiCam = false
+        var openChatHistory = false
+        var openPersonalMemory = false
+        var copilotPersona: String? = null
+        var commandMode: String? = null
+        var websiteDefenseEnabled: Boolean? = null
+        var openMasterDefenseHub = false
+        var stopAllActiveTasks = false
+        var openCapCutStudio = false
+        var capCutEditPrompt: String? = null
+        var launchCapCutApp = false
+        var openAccountLogin = false
         var anyError = false
 
-        for ((index, step) in steps.withIndex()) {
+        for (step in steps) {
             val stepCleaned = cleanPrompt(step)
             if (stepCleaned.isBlank()) continue
 
@@ -297,6 +401,24 @@ class ActionOrchestrationEngine(
             if (res.openVideoHub) openVideoHub = true
             if (res.openNetflixHub) openNetflixHub = true
             if (res.openFeedback) openFeedback = true
+            if (res.openProductHunter) openProductHunter = true
+            if (res.huntedProductData.isNotEmpty()) huntedProductData = res.huntedProductData
+            if (res.openDeepResearch) openDeepResearch = true
+            if (!res.deepResearchTopic.isNullOrBlank()) deepResearchTopic = res.deepResearchTopic
+            if (res.openAmoledMap) openAmoledMap = true
+            if (res.openAuraControl) openAuraControl = true
+            if (res.openAiCam) openAiCam = true
+            if (res.openChatHistory) openChatHistory = true
+            if (res.openPersonalMemory) openPersonalMemory = true
+            if (res.copilotPersona != null) copilotPersona = res.copilotPersona
+            if (res.commandMode != null) commandMode = res.commandMode
+            if (res.websiteDefenseEnabled != null) websiteDefenseEnabled = res.websiteDefenseEnabled
+            if (res.openMasterDefenseHub) openMasterDefenseHub = true
+            if (res.stopAllActiveTasks) stopAllActiveTasks = true
+            if (res.openCapCutStudio) openCapCutStudio = true
+            if (!res.capCutEditPrompt.isNullOrBlank()) capCutEditPrompt = res.capCutEditPrompt
+            if (res.launchCapCutApp) launchCapCutApp = true
+            if (res.openAccountLogin) openAccountLogin = true
 
             spokenParts.add(res.spokenConfirmation)
             displayParts.add(res.displayMessage)
@@ -318,7 +440,25 @@ class ActionOrchestrationEngine(
             languageCode = languageCode,
             openVideoHub = openVideoHub,
             openNetflixHub = openNetflixHub,
-            openFeedback = openFeedback
+            openFeedback = openFeedback,
+            openProductHunter = openProductHunter,
+            huntedProductData = huntedProductData,
+            openDeepResearch = openDeepResearch,
+            deepResearchTopic = deepResearchTopic,
+            openAmoledMap = openAmoledMap,
+            openAuraControl = openAuraControl,
+            openAiCam = openAiCam,
+            openChatHistory = openChatHistory,
+            openPersonalMemory = openPersonalMemory,
+            copilotPersona = copilotPersona,
+            commandMode = commandMode,
+            websiteDefenseEnabled = websiteDefenseEnabled,
+            openMasterDefenseHub = openMasterDefenseHub,
+            stopAllActiveTasks = stopAllActiveTasks,
+            openCapCutStudio = openCapCutStudio,
+            capCutEditPrompt = capCutEditPrompt,
+            launchCapCutApp = launchCapCutApp,
+            openAccountLogin = openAccountLogin
         )
     }
 
@@ -331,12 +471,32 @@ class ActionOrchestrationEngine(
         val lower = prompt.lowercase().trim()
 
         // A. Deep Research
-        if (containsAny(lower, "deep research", "ڈیپ ریسرچ", "रिसर्च", "research news", "latest news research", "today's news", "ताज़ा ख़बरें")) {
+        if (containsAny(lower, "deep research", "ڈیپ ریسرچ", "डीप रिसर्च", "research news", "latest news research")) {
+            val extractedTopic = extractDeepResearchTopic(prompt)
+            val topicSuffix = if (!extractedTopic.isNullOrBlank()) " ($extractedTopic)" else ""
+            val spoken = when {
+                isHindi -> if (extractedTopic != null) {
+                    "डीप रिसर्च हब खोला जा रहा है और \"$extractedTopic\" पर विस्तृत लाइव रिसर्च शुरू की जा रही है।"
+                } else {
+                    "डीप रिसर्च हब खोला जा रहा है। लाइव समाचार और तथ्य तैयार किए जा रहे हैं।"
+                }
+                isUrdu -> if (extractedTopic != null) {
+                    "ڈیپ ریسرچ کھولا جا رہا ہے اور \"$extractedTopic\" پر مکمل لائیو تحقیق شروع کی جا رہی ہے۔"
+                } else {
+                    "ڈیپ ریسرچ ہب کھولا جا رہا ہے، لائیو خبریں اور تحقیق تیار ہو رہی ہے۔"
+                }
+                else -> if (extractedTopic != null) {
+                    "Launching JARVIS Deep Research on \"$extractedTopic\"."
+                } else {
+                    "Launching JARVIS Deep Research. Live intelligence synthesis active."
+                }
+            }
             return OrchestrationResult(
-                spokenConfirmation = if (isHindi) "डीप रिसर्च हब खोला जा रहा है। लाइव समाचार और तथ्य तैयार किए जा रहे हैं।" else if (isUrdu) "ڈیپ ریسرچ ہب کھولا جا رہا ہے، لائیو خبریں اور تحقیق تیار ہو رہی ہے۔" else "Launching JARVIS Deep Research. Live intelligence synthesis active.",
-                displayMessage = "JARVIS Deep Research Active",
+                spokenConfirmation = spoken,
+                displayMessage = "JARVIS Deep Research Active$topicSuffix",
                 actionType = "DEEP_RESEARCH",
-                openDeepResearch = true
+                openDeepResearch = true,
+                deepResearchTopic = extractedTopic
             )
         }
 
@@ -367,6 +527,410 @@ class ActionOrchestrationEngine(
                 displayMessage = "Neural Lens Vision Active",
                 actionType = "NEURAL_LENS",
                 openAiCam = true
+            )
+        }
+
+        // D2. CapCut AI Editing Studio
+        if (isCapCutEditingRequest(lower)) {
+            val shouldLaunch = containsAny(lower, "open capcut", "launch capcut", "کیپ کٹ کھولو", "کیپ کٹ اوپن", "कैपकट खोलो") || lower == "capcut"
+            val editGoal = extractCapCutEditPrompt(prompt)
+            val spoken = when {
+                isHindi -> if (shouldLaunch) {
+                    "CapCut AI एडिटिंग स्टूडियो और CapCut ऐप खोला जा रहा है।"
+                } else {
+                    "CapCut AI एडिटिंग स्टूडियो खोला जा रहा है। आपके लिए पूरा एडिट प्लान तैयार किया जा रहा है।"
+                }
+                isUrdu -> if (shouldLaunch) {
+                    "کیپ کٹ AI ایڈٹنگ اسٹوڈیو اور کیپ کٹ ایپ کھولی جا رہی ہے۔"
+                } else {
+                    "کیپ کٹ AI ایڈٹنگ اسٹوڈیو کھولا جا رہا ہے۔ آپ کے حکم کے مطابق ایڈٹنگ پلان تیار کیا جا رہا ہے۔"
+                }
+                else -> if (shouldLaunch) {
+                    "Opening CapCut AI Editing Studio and launching CapCut."
+                } else {
+                    "Opening CapCut AI Editing Studio and preparing your edit blueprint."
+                }
+            }
+            return OrchestrationResult(
+                spokenConfirmation = spoken,
+                displayMessage = "🎬 CAPCUT AI STUDIO",
+                actionType = "CAPCUT_AI_EDIT",
+                executedTools = listOf("open_capcut_studio"),
+                openCapCutStudio = true,
+                capCutEditPrompt = editGoal,
+                launchCapCutApp = shouldLaunch
+            )
+        }
+
+        // D3. Account & Login Center
+        if (isAccountLoginRequest(lower)) {
+            val spoken = when {
+                isHindi -> "जार्विस लॉगिन और अकाउंट सेंटर खोला जा रहा है।"
+                isUrdu -> "جاروس لاگ ان اور اکاؤنٹ سینٹر کھولا جا رہا ہے۔"
+                else -> "Opening JARVIS Account & Login Center."
+            }
+            return OrchestrationResult(
+                spokenConfirmation = spoken,
+                displayMessage = "🔐 ACCOUNT & LOGIN CENTER",
+                actionType = "OPEN_ACCOUNT_LOGIN",
+                executedTools = listOf("open_account_login"),
+                openAccountLogin = true
+            )
+        }
+
+        // E. Room Chat History Drawer
+        if (containsAny(lower, "chat history", "conversation history", "show history", "چیٹ ہسٹری", "پچھلی بات چیت", "चैट हिस्ट्री")) {
+            return OrchestrationResult(
+                spokenConfirmation = if (isHindi) "आपकी पूरी चैट हिस्ट्री और पिछली बातचीत खोली जा रही है।" else if (isUrdu) "آپ کی مکمل چیٹ ہسٹری اور پچھلی گفتگو کھولی جا رہی ہے۔" else "Opening your full Room-persisted chat history.",
+                displayMessage = "ROOM CHAT HISTORY OPENED",
+                actionType = "OPEN_CHAT_HISTORY",
+                openChatHistory = true
+            )
+        }
+
+        // F. YouTube Personal JARVIS Features (Priority Routing before generic open/youtube/note)
+        if (containsAny(lower, "memory vault", "open memory", "personal memory hub", "ذاتی میموری والٹ")) {
+            return OrchestrationResult(
+                spokenConfirmation = if (isHindi) "पर्सनल मेमोरी और टेलीमेट्री हब खोला जा रहा है।" else if (isUrdu) "پرسنل میموری والٹ اور ٹیلی میٹری ہب کھولا جا رہا ہے۔" else "Opening Personal Memory Vault and Copilot Hub.",
+                displayMessage = "PERSONAL MEMORY HUB",
+                actionType = "OPEN_PERSONAL_MEMORY",
+                openPersonalMemory = true
+            )
+        }
+
+        if (containsAny(lower, "remember that", "یاد رکھو کہ", "یاد رکھنا کہ", "याद रखो कि", "save personal memory")) {
+            val fact = prompt
+                .replaceFirst("(?i)^(remember that|save personal memory|یاد رکھو کہ|یاد رکھنا کہ|یاद रखो कि|याद रखो)[\\s:]*".toRegex(), "")
+                .trim()
+                .ifBlank { prompt }
+            val res = toolManager.superpowersManager.execute("remember_personal_memory", mapOf("content" to fact), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("remember_personal_memory"),
+                    stepResults = listOf(res)
+                )
+            }
+        }
+
+        if (containsAny(lower, "what do you remember", "recall memory", "recall personal memory", "show personal memories", "میرے بارے میں کیا یاد ہے", "ذاتی یادداشت دکھاؤ", "मेरी यादें बताओ")) {
+            val res = toolManager.superpowersManager.execute("recall_personal_memory", emptyMap(), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("recall_personal_memory"),
+                    stepResults = listOf(res),
+                    openPersonalMemory = true
+                )
+            }
+        }
+
+        if (containsAny(lower, "read my screen", "read screen", "summarize screen", "اسکرین پڑھو", "स्क्रीन पढ़ो")) {
+            val res = toolManager.superpowersManager.execute("read_active_screen", emptyMap(), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("read_active_screen"),
+                    stepResults = listOf(res)
+                )
+            }
+        }
+
+        if (containsAny(lower, "summarize youtube", "youtube summary", "ویڈیو کا خلاصہ", "वीडियो सारांश")) {
+            val q = prompt.replaceFirst("(?i)(summarize youtube video|summarize youtube|youtube summary|ویڈیو کا خلاصہ|वीडियो सारांश)[\\s:]*".toRegex(), "").trim()
+            val res = toolManager.superpowersManager.execute("summarize_youtube_video", mapOf("url" to q, "query" to q), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("summarize_youtube_video"),
+                    stepResults = listOf(res)
+                )
+            }
+        }
+
+        if (containsAny(lower, "telemetry", "system telemetry", "ٹیلی میٹری", "टेलीमेट्री")) {
+            val res = toolManager.superpowersManager.execute("system_telemetry_monitor", emptyMap(), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("system_telemetry_monitor"),
+                    stepResults = listOf(res)
+                )
+            }
+        }
+
+        if (containsAny(lower, "copilot", "code architect", "language tutor", "study buddy", "interview coach", "fitness coach", "کوپائلٹ", "कोपायलट")) {
+            val persona = when {
+                lower.contains("code") || lower.contains("architect") -> "Code Architect"
+                lower.contains("language") || lower.contains("tutor") -> "Language Tutor"
+                lower.contains("study") -> "Study Buddy"
+                lower.contains("interview") -> "Interview Coach"
+                lower.contains("fitness") -> "Fitness Coach"
+                else -> "JARVIS"
+            }
+            val res = toolManager.superpowersManager.execute("switch_copilot_persona", mapOf("persona" to persona), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("switch_copilot_persona"),
+                    stepResults = listOf(res),
+                    copilotPersona = persona
+                )
+            }
+        }
+
+        if (containsAny(lower, "next track", "previous track", "pause music", "play music", "spotify", "media next", "media pause", "اسپاٹیفائی", "स्पॉटिफाई")) {
+            val cmd = when {
+                lower.contains("next") || lower.contains("skip") -> "next"
+                lower.contains("prev") || lower.contains("back") -> "previous"
+                lower.contains("pause") || lower.contains("stop") -> "pause"
+                lower.contains("spotify") -> "spotify play"
+                else -> "play"
+            }
+            val res = toolManager.superpowersManager.execute("media_playback_control", mapOf("command" to cmd), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("media_playback_control"),
+                    stepResults = listOf(res)
+                )
+            }
+        }
+
+        if (containsAny(lower, "analyze clipboard", "document qa", "inspect document", "کلپ بورڈ تجزیہ")) {
+            val res = toolManager.superpowersManager.execute("analyze_clipboard_document", emptyMap(), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("analyze_clipboard_document"),
+                    stepResults = listOf(res)
+                )
+            }
+        }
+
+        if (containsAny(lower, "security vault", "lock audit", "check security", "سیکیورٹی والٹ", "सिक्योरिटी वॉल्ट")) {
+            val res = toolManager.superpowersManager.execute("security_vault_check", emptyMap(), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("security_vault_check"),
+                    stepResults = listOf(res)
+                )
+            }
+        }
+
+        if (containsAny(lower, "daily briefing", "personal briefing", "executive briefing", "ذاتی بریفنگ", "दैनिक ब्रीफिंग")) {
+            val res = toolManager.superpowersManager.execute("personal_daily_briefing", emptyMap(), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("personal_daily_briefing"),
+                    stepResults = listOf(res)
+                )
+            }
+        }
+
+        if (containsAny(lower, "inspect webpage", "inspect url", "inspect link", "ویب انسپکٹر")) {
+            val res = toolManager.superpowersManager.execute("inspect_web_article", mapOf("url" to prompt), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("inspect_web_article"),
+                    stepResults = listOf(res)
+                )
+            }
+        }
+
+        // G. JARVIS Master Prompt v4.0 Modes & Website Defense Mode
+        if (containsAny(lower, "open defense hub", "defense hub", "master prompt", "command center", "ماسٹر پرامپٹ", "डिफेंस हब")) {
+            return OrchestrationResult(
+                spokenConfirmation = if (isHindi) "जार्विस मास्टर प्रॉम्प्ट और वेबसाइट डिफेंस कमांड सेंटर खोला जा रहा है।" else if (isUrdu) "جاروس ماسٹر پرامپٹ اور ویب سائٹ ڈیفنس کمانڈ سینٹر کھولا جا رہا ہے۔" else "Opening JARVIS Master Prompt v4.0 & Website Defense Command Center.",
+                displayMessage = "MASTER PROMPT & DEFENSE HUB OPENED",
+                actionType = "OPEN_MASTER_DEFENSE_HUB",
+                openMasterDefenseHub = true
+            )
+        }
+
+        if (containsAny(lower, "website defense on", "ویب سائٹ ڈیفنس آن", "वेबसाइट डिफेंस ऑन", "activate website defense",
+                "ethical security", "ethical hacking mode", "cyber defense", "ایتھیکل سیکیورٹی", "ایتھیکل ہیکنگ", "سائبر ڈیفنس", "एथिकल सिक्योरिटी", "साइबर डिफेंस") &&
+            !containsAny(lower, "off", "بند", "آف", "बंद", "ऑफ", "deactivate")) {
+            val confirm = if (isHindi) "एथिकल सिक्योरिटी व डिफेंस मोड ON हो गया है। यह केवल सुरक्षित जांच और रक्षा के लिए है; दुरुपयोग होने पर यह तुरंत बंद हो जाएगा।" else if (isUrdu) "ایتھیکل سیکیورٹی اور ڈیفنس موڈ آن ہو گیا ہے۔ یہ صرف قانونی تحفظ کے لیے ہے؛ غلط استعمال پر فوراً بند ہو جائے گا۔" else "Ethical Security & Defense Mode ON. Strictly for authorized defense and protection — any misuse triggers instant auto-shutdown."
+            return OrchestrationResult(
+                spokenConfirmation = confirm,
+                displayMessage = "🛡️ ETHICAL SECURITY MODE: ON",
+                actionType = "WEBSITE_DEFENSE_TOGGLE",
+                websiteDefenseEnabled = true,
+                commandMode = "DEFENSE",
+                openMasterDefenseHub = true
+            )
+        }
+
+        if (containsAny(lower, "website defense off", "ویب سائٹ ڈیفنس آف", "वेबसाइट डिफेंस ऑफ", "deactivate website defense", "ethical security off", "ایتھیکل سیکیورٹی بند")) {
+            val confirm = if (isHindi) "एथिकल सिक्योरिटी डिफेंस मोड OFF कर दिया गया है।" else if (isUrdu) "ایتھیکل سیکیورٹی ڈیفنس موڈ بند کر دیا گیا ہے۔" else "Ethical Security Defense Mode deactivated. Returning to Auto Master Mode."
+            return OrchestrationResult(
+                spokenConfirmation = confirm,
+                displayMessage = "🛡️ ETHICAL SECURITY MODE: OFF",
+                actionType = "WEBSITE_DEFENSE_TOGGLE",
+                websiteDefenseEnabled = false,
+                commandMode = "AUTO"
+            )
+        }
+
+        if (containsAny(lower, "attack check", "check website security", "scan my site", "audit website", "سیکیورٹی اسکین", "अटैक चेक")) {
+            val res = toolManager.superpowersManager.execute("website_defense_audit", mapOf("url" to prompt), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("website_defense_audit"),
+                    stepResults = listOf(res),
+                    websiteDefenseEnabled = true
+                )
+            }
+        }
+
+        if (containsAny(lower, "hack हो गया", "hack ho gaya", "website hacked", "ہیک ہو گیا", "defacement")) {
+            val res = toolManager.superpowersManager.execute("website_recovery_guide", mapOf("mode" to "hack", "url" to prompt), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("website_recovery_guide"),
+                    stepResults = listOf(res),
+                    websiteDefenseEnabled = true
+                )
+            }
+        }
+
+        if (containsAny(lower, "site down", "website down", "سائٹ ڈاؤن", "साइट डाउन")) {
+            val res = toolManager.superpowersManager.execute("website_recovery_guide", mapOf("mode" to "down", "url" to prompt), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("website_recovery_guide"),
+                    stepResults = listOf(res),
+                    websiteDefenseEnabled = true
+                )
+            }
+        }
+
+        if (containsAny(lower, "secure करो", "secure my site", "secure website", "ویب سائٹ محفوظ", "वेबसाइट सिक्योर")) {
+            val res = toolManager.superpowersManager.execute("website_recovery_guide", mapOf("mode" to "secure", "url" to prompt), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("website_recovery_guide"),
+                    stepResults = listOf(res),
+                    websiteDefenseEnabled = true
+                )
+            }
+        }
+
+        if (containsAny(lower, "security report", "report बनाओ", "رپورٹ بناؤ")) {
+            val extractedUrl = WebsiteDefenseManager.normalizeUrl(prompt)
+            val res = if (extractedUrl.isNotBlank()) {
+                toolManager.superpowersManager.execute("website_defense_audit", mapOf("url" to extractedUrl), language)
+            } else {
+                toolManager.superpowersManager.execute("website_recovery_guide", mapOf("mode" to "secure", "url" to ""), language)
+            }
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("website_defense_audit"),
+                    stepResults = listOf(res),
+                    openMasterDefenseHub = extractedUrl.isBlank()
+                )
+            }
+        }
+
+        if (containsAny(lower, "quick mode", "detail mode", "build mode", "termux mode", "auto mode", "switch to quick", "switch to detail", "switch to build", "switch to termux")) {
+            val targetMode = when {
+                lower.contains("quick") -> "QUICK"
+                lower.contains("detail") -> "DETAIL"
+                lower.contains("build") -> "BUILD"
+                lower.contains("termux") -> "TERMUX"
+                else -> "AUTO"
+            }
+            val res = toolManager.superpowersManager.execute("master_command_mode", mapOf("mode" to targetMode), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("master_command_mode"),
+                    stepResults = listOf(res),
+                    commandMode = targetMode
+                )
+            }
+        }
+
+        if (containsAny(lower, "add master rule", "master rule", "نیا اصول شامل", "नया नियम जोड़ो")) {
+            val ruleText = prompt
+                .replaceFirst("(?i)^(add master rule|master rule|نیا اصول شامل کرو|نیا اصول|नया नियम जोड़ो)[\\s:]*".toRegex(), "")
+                .trim()
+            val res = toolManager.superpowersManager.execute("master_prompt_rule_add", mapOf("rule" to ruleText), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("master_prompt_rule_add"),
+                    stepResults = listOf(res)
+                )
+            }
+        }
+
+        if (containsAny(lower, "privacy audit", "privacy status", "پرائیویسی آڈٹ", "प्राइवेसी ऑडिट")) {
+            val res = toolManager.superpowersManager.execute("privacy_local_lockdown", emptyMap(), language)
+            if (res != null) {
+                return OrchestrationResult(
+                    res.spokenConfirmation,
+                    res.displayMessage,
+                    res.actionType,
+                    executedTools = listOf("privacy_local_lockdown"),
+                    stepResults = listOf(res)
+                )
+            }
+        }
+
+        if (lower == "stop" || lower == "रुको" || lower == "روکو") {
+            toolManager.termuxManager.stopPythonApp()
+            val stopMsg = if (isHindi) "ठीक है — सभी सक्रिय कार्य और आउटपुट तुरंत रोक दिए गए हैं।" else if (isUrdu) "ٹھیک ہے — تمام فعال کام فوری روک دیے گئے ہیں۔" else "Confirmed — stopping all active output and background tasks immediately."
+            return OrchestrationResult(
+                spokenConfirmation = stopMsg,
+                displayMessage = "🔴 STOP MODE ENGAGED",
+                actionType = "STOP_ALL",
+                stopAllActiveTasks = true
             )
         }
 
@@ -771,7 +1335,8 @@ class ActionOrchestrationEngine(
         }
 
         // 19. Identity & Capabilities (Smart Offline Assistant Fallback)
-        if (containsAny(lower, "who are you", "what can you do", "help", "तुम कौन हो", "आप क्या कर सकते", "मदद", "کون ہو", "کیا کر سکتے")) {
+        if (lower == "help" || lower == "help me" ||
+            containsAny(lower, "who are you", "what can you do", "तुम कौन हो", "आप क्या कर सकते", "मदद करो", "مدد کرو", "کون ہو", "کیا کر سکتے")) {
             val spoken = if (isHindi) {
                 "मैं जार्विस (JARVIS) हूँ — आपका स्वायत्त एआई पर्सनल असिस्टेंट। मैं ऐप्स खोल सकता हूँ, टॉर्च ऑन/ऑफ कर सकता हूँ, अलार्म और रिमाइंडर लगा सकता हूँ, नोट्स लिख सकता हूँ, वॉल्यूम नियंत्रित कर सकता हूँ और आपके आदेशों का पालन कर सकता हूँ।"
             } else if (isUrdu) {
@@ -902,9 +1467,61 @@ class ActionOrchestrationEngine(
             .trim()
     }
 
+    internal fun extractDeepResearchTopic(prompt: String): String? {
+        var cleaned = cleanPrompt(prompt)
+            .replace("(?i)(latest news research|research news|deep research|डीप रिसर्च|ڈیپ ریسرچ)".toRegex(), " ")
+            .replace("(?i)(open|launch|start|please|karo|kardo|kar do|batao|bataiye|khole|kholo|खोलो|करो|कीजिए|बताओ|کھولو|کرو|بتاؤ|شروع کرو)".toRegex(), " ")
+            .replace("(?i)(\\babout\\b|\\bon\\b|\\bfor\\b|\\bof\\b|\\bregarding\\b|\\bper\\b|\\bpar\\b|ke bare mein|ke baare mein|کے بارے میں|کے متعلق|پر|के बारे में|पर)".toRegex(), " ")
+            .replace("[,:;?!।۔]+".toRegex(), " ")
+            .replace("\\s+".toRegex(), " ")
+            .trim()
+        // If only tiny filler words remain, return null so UI opens ready for user input
+        if (cleaned.length < 2) return null
+        return cleaned
+    }
+
+    private fun isCapCutEditingRequest(lower: String): Boolean {
+        return containsAny(
+            lower,
+            "capcut", "cap cut", "کیپ کٹ", "कैपकट",
+            "ایڈٹنگ", "ویڈیو ایڈٹ", "فوٹو ایڈٹ",
+            "edit video", "video edit", "video editing", "edit my video", "edit reel",
+            "photo edit", "edit photo", "color grade", "velocity edit", "reels edit",
+            "cinematic edit", "slow mo edit",
+            "वीडियो एडिट", "फोटो एडिट", "रील्स एडिट", "एडिटिंग"
+        )
+    }
+
+    private fun isAccountLoginRequest(lower: String): Boolean {
+        return containsAny(
+            lower,
+            "open login", "login system", "account center", "account login",
+            "switch account", "account settings", "sign out", "pin lock",
+            "لاگ ان", "اکاؤنٹ کھولو", "اکاؤنٹ بدلو", "اکاؤنٹ سیٹنگ",
+            "लॉगिन", "अकाउंट सेंटर"
+        )
+    }
+
+    internal fun extractCapCutEditPrompt(prompt: String): String? {
+        val cleaned = cleanPrompt(prompt)
+            .replace("(?i)^(open|launch|start)\\s+(capcut|cap cut)\\s*".toRegex(), "")
+            .replace("(?i)^(کیپ کٹ کھولو|کیپ کٹ اوپن|कैपकट खोलो)\\s*".toRegex(), "")
+            .trim()
+        return cleaned.takeIf { it.length >= 4 }
+    }
+
     private fun containsAny(text: String, vararg targets: String): Boolean {
         for (target in targets) {
-            if (text.contains(target, ignoreCase = true)) return true
+            if (target.isEmpty()) continue
+            val isPureAscii = target.all { it.code < 128 }
+            if (isPureAscii) {
+                val core = target.trim()
+                if (core.isEmpty()) continue
+                val regex = Regex("(?<![a-zA-Z0-9])${Regex.escape(core)}(?![a-zA-Z0-9])", RegexOption.IGNORE_CASE)
+                if (regex.containsMatchIn(text)) return true
+            } else {
+                if (text.contains(target, ignoreCase = true)) return true
+            }
         }
         return false
     }
@@ -1117,7 +1734,7 @@ class ActionOrchestrationEngine(
         }
 
         // 30. Coin Flip / Dice Roller
-        if (containsAny(lower, "flip a coin", "coin", "toss", "dice", "سکہ اچھالو", "पासा")) {
+        if (containsAny(lower, "flip a coin", "toss coin", "toss a coin", "coin flip", "roll a dice", "roll dice", "سکہ اچھالو", "पासा")) {
             val res = spManager.execute("flip_coin_or_dice", mapOf("type" to (if (lower.contains("dice") || lower.contains("पासा")) "dice" else "coin")), language)
             if (res != null) return OrchestrationResult(res.spokenConfirmation, res.displayMessage, res.actionType, executedTools = listOf("flip_coin_or_dice"), stepResults = listOf(res))
         }
@@ -1129,13 +1746,13 @@ class ActionOrchestrationEngine(
         }
 
         // 34. Password Generator
-        if (containsAny(lower, "password", "پاس ورڈ", "पासवर्ड")) {
+        if (containsAny(lower, "generate password", "create password", "password", "پاس ورڈ", "पासवर्ड")) {
             val res = spManager.execute("generate_secure_password", emptyMap(), language)
             if (res != null) return OrchestrationResult(res.spokenConfirmation, res.displayMessage, res.actionType, executedTools = listOf("generate_secure_password"), stepResults = listOf(res))
         }
 
         // 39. Water Hydration
-        if (containsAny(lower, "water", "hydration", "پانی پی لیا", "पानी पिया")) {
+        if (containsAny(lower, "drink water", "water tracker", "hydration", "پانی پی لیا", "पानी पिया")) {
             val res = spManager.execute("hydration_water_tracker", emptyMap(), language)
             if (res != null) return OrchestrationResult(res.spokenConfirmation, res.displayMessage, res.actionType, executedTools = listOf("hydration_water_tracker"), stepResults = listOf(res))
         }
@@ -1153,19 +1770,19 @@ class ActionOrchestrationEngine(
         }
 
         // 50. Split Bill / Tip
-        if (containsAny(lower, "split bill", "tip", "بل تقسیم", "बिल बाटो")) {
+        if (containsAny(lower, "split bill", "tip calculator", "calculate tip", "بل تقسیم", "बिल बाटो")) {
             val res = spManager.execute("bill_tip_splitter", emptyMap(), language)
             if (res != null) return OrchestrationResult(res.spokenConfirmation, res.displayMessage, res.actionType, executedTools = listOf("bill_tip_splitter"), stepResults = listOf(res))
         }
 
         // 58. Box Breathing
-        if (containsAny(lower, "breathing", "box breathing", "سانس کی ورزش", "बॉक्स ब्रीदिंग")) {
+        if (containsAny(lower, "box breathing", "سانس کی ورزش", "बॉक्स ब्रीदिंग")) {
             val res = spManager.execute("box_breathing_coach", emptyMap(), language)
             if (res != null) return OrchestrationResult(res.spokenConfirmation, res.displayMessage, res.actionType, executedTools = listOf("box_breathing_coach"), stepResults = listOf(res))
         }
 
         // 60. Summarize Text
-        if (containsAny(lower, "summarize", "خلاصہ", "संक्षेप", "tldr")) {
+        if (containsAny(lower, "summarize text", "خلاصہ کرو", "संक्षेप", "tldr")) {
             val res = spManager.execute("text_tldr_summarizer", mapOf("text" to prompt), language)
             if (res != null) return OrchestrationResult(res.spokenConfirmation, res.displayMessage, res.actionType, executedTools = listOf("text_tldr_summarizer"), stepResults = listOf(res))
         }

@@ -977,6 +977,186 @@ object SuperpowersCatalog {
                 samplePrompt = "run full jarvis system self diagnostic",
                 category = "JARVIS System",
                 color = JarvisCyan
+            ),
+            // 81. Long-Term Personal Memory Vault
+            SuperpowerItem(
+                id = "personal_memory",
+                icon = Icons.Default.Psychology,
+                titleEn = "81. Long-Term Personal Memory",
+                titleUr = "طویل مدتی ذاتی یادداشت والٹ",
+                descEn = "Remembers your name, preferences, projects, and habits permanently in Room DB.",
+                descUr = "آپ کا نام، پسند، پروجیکٹس اور عادات روم ڈیٹا بیس میں مستقل یاد رکھتا ہے۔",
+                samplePrompt = "remember that I am an Android developer",
+                category = "Productivity & AI",
+                color = JarvisPurple
+            ),
+            // 82. Active Screen Reader & Summarizer
+            SuperpowerItem(
+                id = "screen_reader",
+                icon = Icons.Default.ScreenshotMonitor,
+                titleEn = "82. Active Screen Context Reader",
+                titleUr = "لائیو اسکرین ریڈر و خلاصہ نگار",
+                descEn = "Reads visible text across active Android windows hands-free via Accessibility.",
+                descUr = "اسکرین پر موجود متن کو آواز سے پڑھ کر اہم نکات کا خلاصہ بیان کرتا ہے۔",
+                samplePrompt = "read my screen",
+                category = "JARVIS System",
+                color = JarvisCyan
+            ),
+            // 83. YouTube Video Link & Topic Summarizer
+            SuperpowerItem(
+                id = "youtube_summarizer",
+                icon = Icons.Default.OndemandVideo,
+                titleEn = "83. YouTube Video Link Summarizer",
+                titleUr = "یوٹیوب ویڈیو لنک و خلاصہ انسپکٹر",
+                descEn = "Inspects YouTube video links for title/channel metadata or summarizes AI topics.",
+                descUr = "یوٹیوب ویڈیو کا عنوان، چینل اور اہم نکات فوری تلاش کر کے بتاتا ہے۔",
+                samplePrompt = "summarize youtube video jarvis personal assistant",
+                category = "Research & Intel",
+                color = Color(0xFFFF4040)
+            ),
+            // 84. Live Hardware System Telemetry Monitor
+            SuperpowerItem(
+                id = "system_telemetry",
+                icon = Icons.Default.DeveloperBoard,
+                titleEn = "84. Live System Telemetry Monitor",
+                titleUr = "لائیو سی پی یو، ریم و اسٹوریج ٹیلی میٹری",
+                descEn = "Audits CPU cores, free RAM, internal GB storage, battery temp, and network.",
+                descUr = "سی پی یو کورز، ریم، اسٹوریج اسپیس، بیٹری حرارت اور نیٹ ورک کی مکمل رپورٹ۔",
+                samplePrompt = "show system telemetry monitor",
+                category = "System & Sensors",
+                color = JarvisEmerald
+            ),
+            // 85. Specialized Copilot Persona Switcher
+            SuperpowerItem(
+                id = "copilot_personas",
+                icon = Icons.Default.ManageAccounts,
+                titleEn = "85. Specialized Copilot Personas",
+                titleUr = "ماہر کوپائلٹ موڈز (کوڈر / ٹیوٹر / کوچ)",
+                descEn = "Switch JARVIS between Butler, Code Architect, Language Tutor, Study Buddy, & Coach.",
+                descUr = "جاروس کو کوڈ آرکیٹیکٹ، لینگویج ٹیوٹر، اسٹڈی بڈی یا فٹنس کوچ موڈ میں بدلیں۔",
+                samplePrompt = "switch copilot mode to Code Architect",
+                category = "Productivity & AI",
+                color = JarvisGold
+            ),
+            // 86. Spotify & Media Voice Controller
+            SuperpowerItem(
+                id = "media_controller",
+                icon = Icons.Default.LibraryMusic,
+                titleEn = "86. Spotify & Media Voice Control",
+                titleUr = "اسپاٹیفائی و میڈیا پلے بیک کنٹرولر",
+                descEn = "Play, pause, skip next/previous tracks, or launch Spotify completely hands-free.",
+                descUr = "موسیقی چلائیں، روکیں، اگلا گانا لگائیں یا اسپاٹیفائی کھولیں۔",
+                samplePrompt = "media next track",
+                category = "Media & Creative",
+                color = Color(0xFF1DB954)
+            ),
+            // 87. Document & Clipboard Q&A Analyzer
+            SuperpowerItem(
+                id = "clipboard_doc_qa",
+                icon = Icons.Default.Description,
+                titleEn = "87. Document & Clipboard Q&A",
+                titleUr = "دستاویز و کلپ بورڈ تجزیہ کار",
+                descEn = "Analyzes copied articles or notes for word count, embedded links, emails, and gist.",
+                descUr = "کاپی شدہ مضامین یا ای میلز سے لنکس، الفاظ اور خلاصہ فوراً نکالے۔",
+                samplePrompt = "analyze clipboard document",
+                category = "Productivity & AI",
+                color = JarvisElectricBlue
+            ),
+            // 88. Biometric & Lockscreen Security Vault
+            SuperpowerItem(
+                id = "security_vault",
+                icon = Icons.Default.Fingerprint,
+                titleEn = "88. Biometric & Security Vault Audit",
+                titleUr = "بائیومیٹرک و اسکرین لاک سیکیورٹی آڈٹ",
+                descEn = "Verifies hardware lockscreen PIN/biometric encryption to protect personal vault data.",
+                descUr = "آپ کے ذاتی ڈیٹا کے تحفظ کے لیے اسکرین لاک اور بائیومیٹرک سیکیورٹی کی جانچ۔",
+                samplePrompt = "check security vault status",
+                category = "Security & Safety",
+                color = JarvisCrimson
+            ),
+            // 89. Personal Executive Daily Briefing
+            SuperpowerItem(
+                id = "executive_briefing",
+                icon = Icons.Default.DashboardCustomize,
+                titleEn = "89. Personal Executive Briefing",
+                titleUr = "ذاتی ایگزیکٹو یومیہ بریفنگ",
+                descEn = "Fuses saved Personal Memories, Reminders, Notes, Battery, and Schedule aloud.",
+                descUr = "محفوظ یادداشتیں، ریمائنڈرز، نوٹس اور بیٹری اسٹیٹس ایک جامع بریفنگ میں۔",
+                samplePrompt = "give my personal daily briefing",
+                category = "JARVIS System",
+                color = JarvisGold
+            ),
+            // 90. Web Article & Link Title Inspector
+            SuperpowerItem(
+                id = "web_inspector",
+                icon = Icons.Default.Language,
+                titleEn = "90. Web Article Link Inspector",
+                titleUr = "ویب آرٹیکل و لنک انسپکٹر",
+                descEn = "Fetches webpage titles and previews links safely before opening in browser.",
+                descUr = "کسی بھی ویب لنک کو کھولنے سے پہلے اس کا عنوان اور محفوظ خلاصہ چیک کریں۔",
+                samplePrompt = "inspect webpage https://developer.android.com",
+                category = "Research & Intel",
+                color = JarvisCyan
+            ),
+            // 91. Website Defense Live Security Header Audit
+            SuperpowerItem(
+                id = "website_defense_audit",
+                icon = Icons.Default.Shield,
+                titleEn = "91. Website Defense Security Audit",
+                titleUr = "ویب سائٹ ڈیفنس سیکیورٹی آڈٹ",
+                descEn = "Inspects your website's HTTPS, response time, HSTS, CSP & X-Frame headers.",
+                descUr = "اپنی ویب سائٹ کا HTTPS، رسپانس ٹائم اور سیکیورٹی ہیڈرز کا لائیو آڈٹ کریں۔",
+                samplePrompt = "attack check https://example.com",
+                category = "Security & Safety",
+                color = JarvisEmerald
+            ),
+            // 92. Website Emergency Recovery & Hardening
+            SuperpowerItem(
+                id = "website_recovery_guide",
+                icon = Icons.Default.AdminPanelSettings,
+                titleEn = "92. Website Recovery & Cloudflare Guide",
+                titleUr = "ویب سائٹ ریکوری و سیکیورٹی سیٹ اپ",
+                descEn = "Step-by-step recovery for downtime/defacement plus Cloudflare WAF, SSL & 2FA.",
+                descUr = "سائٹ ڈاؤن یا ہیک ریکوری اسٹیپس اور Cloudflare WAF، SSL و 2FA سیٹ اپ۔",
+                samplePrompt = "secure my website setup",
+                category = "Security & Safety",
+                color = JarvisCrimson
+            ),
+            // 93. Master Command Modes (Quick, Detail, Build, Termux)
+            SuperpowerItem(
+                id = "master_command_mode",
+                icon = Icons.Default.Bolt,
+                titleEn = "93. Master Prompt Command Modes",
+                titleUr = "ماسٹر کمانڈ موڈز (کوئیک / ڈیٹیل / بلڈ)",
+                descEn = "Switch JARVIS output engine between Quick ⚡, Detail 📋, Build 🔨, & Termux 🖥️.",
+                descUr = "جاروس کو کوئیک، ڈیٹیل، ایپ بلڈ یا ٹرمیکس کمانڈ موڈ میں فوری تبدیل کریں۔",
+                samplePrompt = "switch to build mode",
+                category = "Productivity & AI",
+                color = JarvisGold
+            ),
+            // 94. Dynamic Master Prompt Rule Injector
+            SuperpowerItem(
+                id = "master_prompt_rule_add",
+                icon = Icons.Default.EditNote,
+                titleEn = "94. Expandable Master Prompt Rules",
+                titleUr = "کسٹم ماسٹر پرامپٹ رولز انجن",
+                descEn = "Inject new priority rules into JARVIS Master Prompt v4.0 persisted in Room DB.",
+                descUr = "جاروس کے ماسٹر پرامپٹ میں اپنے نئے قوانین اور ترجیحات شامل کریں۔",
+                samplePrompt = "add master rule: Always give Python examples cleanly",
+                category = "Productivity & AI",
+                color = JarvisPurple
+            ),
+            // 95. Local Privacy & Log Lockdown Audit
+            SuperpowerItem(
+                id = "privacy_local_lockdown",
+                icon = Icons.Default.VerifiedUser,
+                titleEn = "95. Local Privacy Core Audit",
+                titleUr = "لوکل پرائیویسی و ڈیٹا آڈٹ",
+                descEn = "Audits local-only Room storage, memories & API key isolation on your phone.",
+                descUr = "فون پر محفوظ مقامی ڈیٹا، یادداشتوں اور پرائیویسی تحفظ کی مکمل جانچ۔",
+                samplePrompt = "check privacy core audit",
+                category = "Security & Safety",
+                color = JarvisCyan
             )
         )
     }

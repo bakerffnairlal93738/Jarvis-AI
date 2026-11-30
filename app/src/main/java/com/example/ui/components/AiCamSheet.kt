@@ -3,7 +3,7 @@ package com.example.ui.components
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.util.Base64
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,22 +79,36 @@ import com.example.ui.theme.JarvisStatusReady
 import com.example.ui.theme.JarvisTextDim
 import com.example.ui.theme.JarvisTextPrimary
 import com.example.ui.theme.JarvisTextSecondary
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.withTimeout
+
+private object AiCamVisionEngine {
+    private const val VISION_MODEL_NAME = "gemini-3.8-flash"
+
+    val model: GenerativeModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = VISION_MODEL_NAME,
+            generationConfig = generationConfig {
+                temperature = 0.4f
+                maxOutputTokens = 1024
+            }
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiCamSheet(
-    apiKey: String,
+    @Suppress("UNUSED_PARAMETER") apiKey: String = "",
     selectedLanguage: String,
     onSpeakResult: (String) -> Unit,
     onDismiss: () -> Unit
@@ -138,6 +153,7 @@ fun AiCamSheet(
             when (selectedLanguage) {
                 "hi" -> "इस छवि को विस्तार से देखें और बताएं कि इसमें क्या है। मुख्य वस्तुओं, पाठ और महत्वपूर्ण विवरणों को हिंदी में समझाएं।"
                 "ur" -> "اس تصویر کو تفصیل سے دیکھیں اور بتائیں کہ اس میں کیا ہے۔ اہم چیزوں، متن اور تفصیلات کو اردو میں بیان کریں۔"
+                "pa" -> "اس تصویر نوں دھیان نال ویکھو تے دسو ایہدے وچ کی اے، تفصیل پنجابی چ بیان کرو۔"
                 else -> "Analyze this image and describe what you see, including key objects, text, and details in concise, conversational sentences."
             }
         }
@@ -148,91 +164,73 @@ fun AiCamSheet(
             analysisResult = null
 
             try {
-                val base64Data = withContext(Dispatchers.IO) {
-                    val stream = ByteArrayOutputStream()
+                val scaledBitmap = withContext(Dispatchers.IO) {
                     val bmp = capturedBitmap ?: selectedImageUri?.let { uri ->
                         context.contentResolver.openInputStream(uri)?.use { input ->
                             BitmapFactory.decodeStream(input)
                         }
                     }
                     if (bmp != null) {
-                        // Scale down if too large to ensure fast network upload
                         val maxDim = 1024
-                        val scaled = if (bmp.width > maxDim || bmp.height > maxDim) {
+                        if (bmp.width > maxDim || bmp.height > maxDim) {
                             val ratio = minOf(maxDim.toFloat() / bmp.width, maxDim.toFloat() / bmp.height)
-                            Bitmap.createScaledBitmap(bmp, (bmp.width * ratio).toInt(), (bmp.height * ratio).toInt(), true)
+                            Bitmap.createScaledBitmap(
+                                bmp,
+                                (bmp.width * ratio).toInt().coerceAtLeast(1),
+                                (bmp.height * ratio).toInt().coerceAtLeast(1),
+                                true
+                            )
                         } else {
                             bmp
                         }
-                        scaled.compress(Bitmap.CompressFormat.JPEG, 85, stream)
-                        Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
-                    } else null
+                    } else {
+                        null
+                    }
                 }
 
-                if (base64Data == null) {
+                if (scaledBitmap == null) {
                     errorMessage = "Please take a photo or select an image first."
                     isAnalyzing = false
                     return@launch
                 }
 
-                val client = OkHttpClient.Builder()
-                    .connectTimeout(20, TimeUnit.SECONDS)
-                    .readTimeout(30, TimeUnit.SECONDS)
-                    .build()
-
                 val langInstruction = when (selectedLanguage) {
                     "hi" -> "Always reply in natural, fluent Hindi (हिंदी)."
                     "ur" -> "Always reply in natural, fluent Urdu (اردو)."
+                    "pa" -> "Always reply in natural, fluent Punjabi (پنجابی)."
                     else -> "Reply in natural, clear English."
                 }
 
-                val requestJson = JSONObject().apply {
-                    val parts = JSONArray().apply {
-                        put(JSONObject().apply { put("text", "$prompt $langInstruction Keep response concise and conversational (2-3 sentences).") })
-                        put(JSONObject().apply {
-                            val inlineData = JSONObject().apply {
-                                put("mimeType", "image/jpeg")
-                                put("data", base64Data)
-                            }
-                            put("inlineData", inlineData)
-                        })
-                    }
-                    val contents = JSONArray().apply {
-                        put(JSONObject().apply {
-                            put("role", "user")
-                            put("parts", parts)
-                        })
-                    }
-                    put("contents", contents)
+                val inputContent = content {
+                    image(scaledBitmap)
+                    text("$prompt $langInstruction Keep response concise and conversational (2-3 sentences).")
                 }
 
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
-                val body = requestJson.toString().toRequestBody("application/json".toMediaType())
-                val request = Request.Builder().url(url).post(body).build()
+                val streamed = StringBuilder()
+                withTimeout(60_000L) {
+                    AiCamVisionEngine.model.generateContentStream(inputContent).collect { chunk ->
+                        val chunkText = chunk.text.orEmpty()
+                        if (chunkText.isNotEmpty()) {
+                            streamed.append(chunkText)
+                            analysisResult = streamed.toString().trim()
+                        }
+                    }
+                }
 
-                val response = withContext(Dispatchers.IO) { client.newCall(request).execute() }
-                val respString = response.body?.string() ?: ""
-
-                if (!response.isSuccessful) {
-                    errorMessage = "Vision analysis error (HTTP ${response.code})"
+                val finalText = streamed.toString().trim()
+                if (finalText.isNotBlank()) {
+                    analysisResult = finalText
+                    onSpeakResult(finalText)
                 } else {
-                    val root = JSONObject(respString)
-                    val text = root.optJSONArray("candidates")
-                        ?.optJSONObject(0)
-                        ?.optJSONObject("content")
-                        ?.optJSONArray("parts")
-                        ?.optJSONObject(0)
-                        ?.optString("text")
-
-                    if (!text.isNullOrBlank()) {
-                        analysisResult = text.trim()
-                        onSpeakResult(text.trim())
-                    } else {
-                        errorMessage = "No description received from AI."
-                    }
+                    errorMessage = "No description received from AI."
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: TimeoutCancellationException) {
+                errorMessage = "Vision analysis timed out after 60 seconds. Please try again."
             } catch (e: Exception) {
-                errorMessage = "Analysis failed: ${e.message}"
+                Log.e("AiCamSheet", "Firebase AI Logic vision failed: ${e.message}", e)
+                errorMessage = "Analysis failed: ${e.localizedMessage ?: "Network or Firebase App Check error."}"
             } finally {
                 isAnalyzing = false
             }
@@ -249,6 +247,7 @@ fun AiCamSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {

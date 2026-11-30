@@ -23,8 +23,11 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -47,7 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.JarvisCardBg
 import com.example.ui.theme.JarvisCardBorder
+import com.example.ui.theme.JarvisCrimson
 import com.example.ui.theme.JarvisCyan
+import com.example.ui.theme.JarvisEmerald
 import com.example.ui.theme.JarvisGold
 import com.example.ui.theme.JarvisObsidian
 import com.example.ui.theme.JarvisPurple
@@ -58,10 +63,15 @@ import com.example.ui.theme.JarvisTextSecondary
 @Composable
 fun QuickDirectivesGrid(
     isVoiceActive: Boolean,
+    isEthicalSecurityOn: Boolean = false,
+    isDefenseLockedByMisuse: Boolean = false,
+    selectedLanguage: String = "auto",
     onToggleVoiceMode: () -> Unit,
     onOpenNeuralLens: () -> Unit,
     onOpenAmoledMap: () -> Unit,
     onOpenAuraControl: () -> Unit,
+    onActivateEthicalSecurity: () -> Unit = {},
+    onOpenCapCutEditing: () -> Unit = {},
     onOpenDeepResearch: () -> Unit,
     onOpenProductHunter: () -> Unit,
     onOpenSuperpowers: () -> Unit,
@@ -132,6 +142,79 @@ fun QuickDirectivesGrid(
             )
         }
 
+        Spacer(modifier = Modifier.height(10.dp))
+
+        val isUrdu = selectedLanguage == "ur" || selectedLanguage == "pa"
+        val isHindi = selectedLanguage == "hi"
+        val securityIconColor = when {
+            isDefenseLockedByMisuse -> JarvisCrimson
+            isEthicalSecurityOn -> JarvisEmerald
+            else -> JarvisEmerald.copy(alpha = 0.85f)
+        }
+        val securityBadge = when {
+            isDefenseLockedByMisuse -> "AUTO-OFF"
+            isEthicalSecurityOn -> "ON • DEFENSE"
+            else -> "ETHICAL"
+        }
+        val securitySubtitle = when {
+            isDefenseLockedByMisuse -> when {
+                isUrdu -> "غلط استعمال پر آٹو آف • صرف قانونی تحفظ و آڈٹ"
+                isHindi -> "दुरुपयोग पर ऑटो-OFF • केवल वैध सुरक्षा बचाव"
+                else -> "Auto-OFF: Misuse blocked (Authorized defense only)"
+            }
+            isEthicalSecurityOn -> when {
+                isUrdu -> "سائبر ڈیفنس موڈ آن ہے • غلط استعمال پر آٹو بند"
+                isHindi -> "एथिकल डिफेंस मोड ON • दुरुपयोग पर ऑटो-बंद"
+                else -> "Defense Mode ON • Authorized Audit & Auto-Shutdown Guard"
+            }
+            else -> when {
+                isUrdu -> "ایتھیکل سیکیورٹی موڈ • آن کرنے کے لیے کلک کریں"
+                isHindi -> "एथिकल सिक्योरिटी मोड • चालू करने के लिए क्लिक करें"
+                else -> "Cyber Defense & Website Security • Tap to turn ON"
+            }
+        }
+
+        DirectiveCard(
+            title = "Ethical Security",
+            subtitle = securitySubtitle,
+            icon = if (isDefenseLockedByMisuse) Icons.Default.Security else Icons.Default.Shield,
+            iconColor = securityIconColor,
+            badgeText = securityBadge,
+            borderColor = when {
+                isDefenseLockedByMisuse -> JarvisCrimson.copy(alpha = 0.7f)
+                isEthicalSecurityOn -> JarvisEmerald.copy(alpha = 0.75f)
+                else -> JarvisCardBorder
+            },
+            containerColor = when {
+                isDefenseLockedByMisuse -> JarvisCrimson.copy(alpha = 0.08f)
+                isEthicalSecurityOn -> JarvisEmerald.copy(alpha = 0.09f)
+                else -> JarvisCardBg
+            },
+            onClick = onActivateEthicalSecurity,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        val capCutAccent = Color(0xFFFF4081)
+        val capCutSubtitle = when {
+            isUrdu -> "کیپ کٹ AI ایڈٹنگ • ریلز، بیٹ سنک، کلر گریڈ اور کلپ لانچ"
+            isHindi -> "CapCut AI एडिटिंग • रील्स, कलर ग्रेड, स्लो-मो और ऐप लॉन्च"
+            else -> "All-styles AI Video & Photo Editing • Launch CapCut"
+        }
+
+        DirectiveCard(
+            title = "CapCut AI Editing",
+            subtitle = capCutSubtitle,
+            icon = Icons.Default.MovieCreation,
+            iconColor = capCutAccent,
+            badgeText = "AI EDITOR",
+            borderColor = capCutAccent.copy(alpha = 0.6f),
+            containerColor = capCutAccent.copy(alpha = 0.08f),
+            onClick = onOpenCapCutEditing,
+            modifier = Modifier.fillMaxWidth()
+        )
+
         Spacer(modifier = Modifier.height(12.dp))
 
         // Quick Directives Header
@@ -200,13 +283,13 @@ fun QuickDirectivesGrid(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = "80 Superpowers",
+                        contentDescription = "95 Superpowers",
                         tint = JarvisPurple,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "80 AI Superpowers 🚀",
+                        text = "95 AI Superpowers 🚀",
                         color = JarvisPurple,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -294,14 +377,16 @@ private fun DirectiveCard(
     icon: ImageVector,
     iconColor: Color,
     badgeText: String? = null,
+    borderColor: Color = JarvisCardBorder,
+    containerColor: Color = JarvisCardBg,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(JarvisCardBg)
-            .border(1.dp, JarvisCardBorder, RoundedCornerShape(14.dp))
+            .background(containerColor)
+            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("directive_card_${title.lowercase().replace(" ", "_")}")

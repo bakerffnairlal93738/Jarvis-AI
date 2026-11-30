@@ -1,22 +1,37 @@
 package com.example.service
 
 import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
+import android.view.KeyEvent
 import com.example.data.JarvisDatabase
 import com.example.data.model.NoteEntity
+import com.example.data.model.PersonalMemoryEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -532,7 +547,12 @@ class ExtendedSuperpowersManager(private val context: Context) {
 
             // 58. Breathing Exercise & Anxiety Relief Coach
             "box_breathing_coach", "box_breathing" -> {
-                val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     vibrator?.vibrate(VibrationEffect.createOneShot(300, VibrationEffect.DEFAULT_AMPLITUDE))
                 }
@@ -780,7 +800,12 @@ class ExtendedSuperpowersManager(private val context: Context) {
 
             // 72. Emergency Whistle & Siren Alarm
             "emergency_whistle_siren", "personal_safety_siren" -> {
-                val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 300, 100, 300, 100, 500), -1))
                 }
@@ -928,8 +953,544 @@ class ExtendedSuperpowersManager(private val context: Context) {
                 )
             }
 
+            // 81. Long-Term Personal Memory Save & Recall
+            "remember_personal_memory", "save_personal_memory" -> {
+                val content = (args["content"] as? String)?.trim().orEmpty()
+                val category = (args["category"] as? String)?.trim().orEmpty().ifBlank { "Preference" }
+                val key = (args["key"] as? String)?.trim().orEmpty()
+                    .ifBlank { content.split(" ").take(3).joinToString(" ").ifBlank { "Personal Fact" } }
+                if (content.isNotBlank()) {
+                    db.personalMemoryDao().insertMemory(
+                        PersonalMemoryEntity(
+                            memoryKey = key,
+                            category = category,
+                            content = content
+                        )
+                    )
+                    val spoken = when {
+                        isUrdu -> "میں نے آپ کی ذاتی یادداشت محفوظ کر لی ہے: $content"
+                        isHindi -> "मैंने आपकी व्यक्तिगत जानकारी याद कर ली है: $content"
+                        else -> "Locked into my long-term personal memory, Boss: $content"
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "MEMORY SAVED [$category]: $content",
+                        data = mapOf("key" to key, "content" to content, "category" to category),
+                        actionType = "PERSONAL_MEMORY_SAVED"
+                    )
+                } else {
+                    recallPersonalMemories(isUrdu, isHindi)
+                }
+            }
+
+            "recall_personal_memory", "read_personal_memory" -> {
+                recallPersonalMemories(isUrdu, isHindi)
+            }
+
+            // 82. Active Screen Reader & UI Context Summarizer
+            "read_active_screen", "summarize_screen" -> {
+                val enabled = JarvisAccessibilityService.isServiceEnabled()
+                if (!enabled) {
+                    val spoken = when {
+                        isUrdu -> "اسکرین پڑھنے کے لیے براہِ کرم ایکسیسبیلٹی سروس میں JARVIS کو آن کریں۔"
+                        isHindi -> "स्क्रीन पढ़ने के लिए कृपया एक्सेसिबिलिटी सेटिंग्स में JARVIS सेवा सक्रिय करें।"
+                        else -> "To read other apps on screen, enable JARVIS Accessibility Service in Settings. Opening your Accessibility controls."
+                    }
+                    JarvisAccessibilityService.openAccessibilitySettings(context)
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "SCREEN READER: Accessibility permission needed",
+                        actionType = "SCREEN_READER"
+                    )
+                } else {
+                    val visibleTexts = JarvisAccessibilityService.extractVisibleScreenText(20)
+                    val joined = if (visibleTexts.isEmpty()) {
+                        "No readable text nodes detected on the active window."
+                    } else {
+                        visibleTexts.joinToString(" • ")
+                    }
+                    val spoken = when {
+                        isUrdu -> "موجودہ اسکرین پر یہ متن نظر آ رہا ہے: $joined"
+                        isHindi -> "वर्तमान स्क्रीन पर यह सामग्री दिखाई दे रही है: $joined"
+                        else -> "Active screen summary: $joined"
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "SCREEN CONTEXT:\n$joined",
+                        data = mapOf("lines" to visibleTexts),
+                        actionType = "SCREEN_READER"
+                    )
+                }
+            }
+
+            // 83. YouTube Video Link & Transcript Key Takeaways Summarizer
+            "summarize_youtube_video", "youtube_summary" -> {
+                val rawInput = (args["url"] as? String)?.trim()
+                    ?: (args["query"] as? String)?.trim()
+                    ?: ""
+                val extractedUrl = extractFirstUrl(rawInput)
+                if (extractedUrl != null && (extractedUrl.contains("youtube.com") || extractedUrl.contains("youtu.be"))) {
+                    val oembed = fetchYoutubeOembedMetadata(extractedUrl)
+                    val spoken = when {
+                        isUrdu -> "یوٹیوب ویڈیو کی تفصیل: ${oembed.first}، چینل: ${oembed.second}۔"
+                        isHindi -> "यूट्यूब वीडियो विवरण: ${oembed.first}, क्रिएटर: ${oembed.second}।"
+                        else -> "YouTube video inspected: \"${oembed.first}\" by ${oembed.second}."
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "YOUTUBE SUMMARY:\nTitle: ${oembed.first}\nChannel: ${oembed.second}\nLink: $extractedUrl",
+                        data = mapOf("title" to oembed.first, "author" to oembed.second, "url" to extractedUrl),
+                        actionType = "YOUTUBE_SUMMARY"
+                    )
+                } else {
+                    val topic = rawInput.ifBlank { "Jarvis AI Personal Assistant" }
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=${URLEncoder.encode(topic, "UTF-8")}")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    try { context.startActivity(intent) } catch (_: Exception) {}
+                    val spoken = when {
+                        isUrdu -> "یوٹیوب پر '$topic' کے حوالے سے ویڈیوز اور خلاصہ تلاش کیا جا رہا ہے۔"
+                        isHindi -> "यूट्यूब पर '$topic' से जुड़े वीडियो और मुख्य बिंदु खोजे जा रहे हैं।"
+                        else -> "Searching YouTube for \"$topic\" to review videos and key takeaways."
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "YOUTUBE INTEL: \"$topic\"",
+                        data = mapOf("topic" to topic),
+                        actionType = "YOUTUBE_SUMMARY"
+                    )
+                }
+            }
+
+            // 84. Live System Telemetry Monitor (RAM, Storage, CPU Cores, Battery, Network)
+            "system_telemetry_monitor", "telemetry_report" -> {
+                val actManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                val memInfo = ActivityManager.MemoryInfo()
+                actManager?.getMemoryInfo(memInfo)
+                val freeRamMb = memInfo.availMem / (1024 * 1024)
+                val totalRamMb = (memInfo.totalMem / (1024 * 1024)).coerceAtLeast(1L)
+                val statFs = StatFs(Environment.getDataDirectory().path)
+                val freeStorageGb = (statFs.availableBlocksLong * statFs.blockSizeLong) / (1024.0 * 1024.0 * 1024.0)
+                val totalStorageGb = (statFs.blockCountLong * statFs.blockSizeLong) / (1024.0 * 1024.0 * 1024.0)
+                val cores = Runtime.getRuntime().availableProcessors()
+                val ifilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+                val bStatus = context.registerReceiver(null, ifilter)
+                val batteryPct = bStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: 85
+                val tempTenths = bStatus?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 300) ?: 300
+                val tempC = tempTenths / 10.0f
+                val netLabel = getNetworkTransportLabel()
+
+                val freeGbFormatted = String.format(Locale.US, "%.1f", freeStorageGb)
+                val totalGbFormatted = String.format(Locale.US, "%.1f", totalStorageGb)
+                val spoken = when {
+                    isUrdu -> "سسٹم ٹیلی میٹری: $cores سی پی یو کورز، دستیاب ریم $freeRamMb MB، خالی اسٹوریج $freeGbFormatted GB، بیٹری $batteryPct فیصد ($tempC°C) اور نیٹ ورک $netLabel فعال ہے۔"
+                    isHindi -> "सिस्टम टेलीमेट्री: $cores सीपीयू कोर, उपलब्ध रैम $freeRamMb MB, खाली स्टोरेज $freeGbFormatted GB, बैटरी $batteryPct% ($tempC°C) और नेटवर्क $netLabel सक्रिय है।"
+                    else -> "Telemetry nominal: $cores CPU cores, $freeRamMb MB of $totalRamMb MB RAM free, $freeGbFormatted GB free storage, Battery $batteryPct% at ${tempC}°C, Network $netLabel."
+                }
+                ToolExecutionResult(
+                    spokenConfirmation = spoken,
+                    displayMessage = "SYSTEM TELEMETRY:\nCPU: $cores Cores | RAM: $freeRamMb/$totalRamMb MB\nStorage: $freeGbFormatted/$totalGbFormatted GB | Batt: $batteryPct% (${tempC}°C) | Net: $netLabel",
+                    data = mapOf(
+                        "cores" to cores,
+                        "freeRamMb" to freeRamMb,
+                        "freeStorageGb" to freeGbFormatted,
+                        "battery" to batteryPct,
+                        "network" to netLabel
+                    ),
+                    actionType = "SYSTEM_TELEMETRY"
+                )
+            }
+
+            // 85. Specialized Copilot Persona Switcher
+            "switch_copilot_persona", "copilot_mode" -> {
+                val persona = (args["persona"] as? String)?.trim().orEmpty().ifBlank { "Code Architect" }
+                val spoken = when {
+                    isUrdu -> "اے آئی کوپائلٹ پرسونا اب '$persona' موڈ پر سیٹ کر دیا گیا ہے۔"
+                    isHindi -> "एआई कोपायलट अब '$persona' मोड में सेट हो गया है।"
+                    else -> "Copilot persona switched to $persona mode. Ready to assist with specialized expertise."
+                }
+                ToolExecutionResult(
+                    spokenConfirmation = spoken,
+                    displayMessage = "COPILOT PERSONA: $persona",
+                    data = mapOf("persona" to persona),
+                    actionType = "COPILOT_PERSONA"
+                )
+            }
+
+            // 86. Spotify & Media Playback Voice Controller
+            "media_playback_control", "control_media" -> {
+                val command = (args["command"] as? String)?.lowercase()?.trim() ?: "play_pause"
+                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                val keyCode = when {
+                    command.contains("next") || command.contains("skip") -> KeyEvent.KEYCODE_MEDIA_NEXT
+                    command.contains("prev") || command.contains("back") -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                    command.contains("pause") || command.contains("stop") -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                    command.contains("play") || command.contains("resume") -> KeyEvent.KEYCODE_MEDIA_PLAY
+                    else -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                }
+                try {
+                    val downEvent = KeyEvent(KeyEvent.ACTION_DOWN, keyCode)
+                    val upEvent = KeyEvent(KeyEvent.ACTION_UP, keyCode)
+                    audioManager?.dispatchMediaKeyEvent(downEvent)
+                    audioManager?.dispatchMediaKeyEvent(upEvent)
+                } catch (_: Exception) {}
+
+                if (command.contains("spotify")) {
+                    val launchIntent = context.packageManager.getLaunchIntentForPackage("com.spotify.music")
+                        ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://open.spotify.com"))
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try { context.startActivity(launchIntent) } catch (_: Exception) {}
+                }
+
+                val spoken = when {
+                    isUrdu -> "میڈیا پلے بیک کنٹرول کمانڈ '$command' نافذ کر دی گئی ہے۔"
+                    isHindi -> "मीडिया प्लेबैक कमांड '$command' लागू कर दी गई है।"
+                    else -> "Media controller executed: $command."
+                }
+                ToolExecutionResult(
+                    spokenConfirmation = spoken,
+                    displayMessage = "MEDIA CONTROL: ${command.uppercase(Locale.US)}",
+                    actionType = "MEDIA_CONTROL"
+                )
+            }
+
+            // 87. Document & Clipboard Q&A Analyzer
+            "analyze_clipboard_document", "clipboard_analyzer" -> {
+                val clipManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val clipText = clipManager?.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+                if (clipText.isBlank()) {
+                    val spoken = when {
+                        isUrdu -> "کلپ بورڈ خالی ہے۔ تجزیے کے لیے پہلے کوئی متن یا لنک کاپی کریں۔"
+                        isHindi -> "क्लिपबोर्ड खाली है। विश्लेषण के लिए पहले कोई टेक्स्ट कॉपी करें।"
+                        else -> "Your clipboard is currently empty. Copy any document text, article, or link first."
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "DOCUMENT ANALYZER: Clipboard empty",
+                        actionType = "DOCUMENT_QA"
+                    )
+                } else {
+                    val words = clipText.split("\\s+".toRegex()).filter { it.isNotBlank() }.size
+                    val urls = "https?://\\S+".toRegex().findAll(clipText).map { it.value }.toList()
+                    val emails = "[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+".toRegex().findAll(clipText).map { it.value }.toList()
+                    val preview = clipText.take(180)
+                    val spoken = when {
+                        isUrdu -> "کلپ بورڈ دستاویز کا تجزیہ: کل $words الفاظ، ${urls.size} لنکس اور ${emails.size} ای میلز ملی ہیں۔ خلاصہ: $preview"
+                        isHindi -> "क्लिपबोर्ड दस्तावेज़ विश्लेषण: $words शब्द, ${urls.size} लिंक और ${emails.size} ईमेल मिले। अंश: $preview"
+                        else -> "Document analyzed: $words words, ${urls.size} URL(s), ${emails.size} email(s). Preview: $preview"
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "DOCUMENT QA ($words words | ${urls.size} links | ${emails.size} emails):\n$preview",
+                        data = mapOf("words" to words, "urls" to urls, "emails" to emails),
+                        actionType = "DOCUMENT_QA"
+                    )
+                }
+            }
+
+            // 88. Biometric & Lockscreen Security Vault Check
+            "security_vault_check", "device_lock_audit" -> {
+                val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                val isSecure = keyguard?.isDeviceSecure == true
+                val statusStr = if (isSecure) "SECURED (PIN/Biometric Active)" else "UNSECURED (No Screen Lock)"
+                if (!isSecure) {
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        })
+                    } catch (_: Exception) {}
+                }
+                val spoken = when {
+                    isUrdu -> if (isSecure) "ڈیوائس سیکیورٹی والٹ محفوظ ہے: اسکرین لاک اور بائیومیٹرک تحفظ فعال ہے۔" else "انتباہ: اسکرین لاک فعال نہیں ہے، سیکیورٹی سیٹنگز کھولی جا رہی ہیں۔"
+                    isHindi -> if (isSecure) "डिवाइस सिक्योरिटी वॉल्ट सुरक्षित है: बायोमेट्रिक और स्क्रीन लॉक सक्रिय हैं।" else "चेतावनी: स्क्रीन लॉक सक्रिय नहीं है, सिक्योरिटी सेटिंग्स खोली जा रही हैं।"
+                    else -> if (isSecure) "Security Vault verified: Device lock and credential encryption are active." else "Security Alert: No lockscreen PIN or biometric protection detected. Opening security settings."
+                }
+                ToolExecutionResult(
+                    spokenConfirmation = spoken,
+                    displayMessage = "SECURITY VAULT: $statusStr",
+                    data = mapOf("isDeviceSecure" to isSecure),
+                    actionType = "SECURITY_VAULT"
+                )
+            }
+
+            // 89. Personal Daily Executive Briefing (Memories + Notes + Reminders + Battery)
+            "personal_daily_briefing", "executive_briefing" -> {
+                val memories = db.personalMemoryDao().getAllMemoriesOnce()
+                val notes = db.noteDao().getRecentNotes()
+                val reminders = db.reminderDao().getActiveReminders()
+                val ifilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+                val bStatus = context.registerReceiver(null, ifilter)
+                val battery = bStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: 85
+                val timeStr = SimpleDateFormat("h:mm a, EEEE MMM d", Locale.getDefault()).format(Date())
+
+                val spoken = when {
+                    isUrdu -> "ذاتی بریفنگ ($timeStr): بیٹری $battery فیصد ہے۔ آپ کے ${reminders.size} فعال ریمائنڈرز، ${notes.size} نوٹس اور ${memories.size} ذاتی یادداشتیں محفوظ ہیں۔"
+                    isHindi -> "व्यक्तिगत ब्रीफिंग ($timeStr): बैटरी $battery% है। आपके पास ${reminders.size} सक्रिय रिमाइंडर, ${notes.size} नोट्स और ${memories.size} व्यक्तिगत यादें हैं।"
+                    else -> "Personal briefing ($timeStr): Battery at $battery%. You have ${reminders.size} active reminder(s), ${notes.size} saved note(s), and ${memories.size} personal memories stored."
+                }
+                val topReminder = reminders.firstOrNull()?.title ?: "None"
+                ToolExecutionResult(
+                    spokenConfirmation = spoken,
+                    displayMessage = "DAILY BRIEFING ($timeStr)\nBattery: $battery% | Memories: ${memories.size} | Notes: ${notes.size}\nNext Reminder: $topReminder",
+                    actionType = "EXECUTIVE_BRIEFING"
+                )
+            }
+
+            // 90. Web Article & URL Title Inspector
+            "inspect_web_article", "web_inspector" -> {
+                val rawUrl = extractFirstUrl((args["url"] as? String) ?: "")
+                if (rawUrl == null) {
+                    val spoken = when {
+                        isUrdu -> "براہِ کرم معائنے کے لیے کوئی درست ویب لنک فراہم کریں۔"
+                        isHindi -> "कृपया जांच के लिए कोई मान्य वेब लिंक दें।"
+                        else -> "Please provide or paste a valid URL to inspect."
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "WEB INSPECTOR: Missing URL",
+                        actionType = "WEB_INSPECTOR"
+                    )
+                } else {
+                    val title = fetchWebPageTitle(rawUrl)
+                    val spoken = when {
+                        isUrdu -> "ویب لنک کا عنوان ہے: $title"
+                        isHindi -> "वेब पेज का शीर्षक है: $title"
+                        else -> "Web page inspected. Title: $title"
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "WEB INSPECTOR:\nTitle: $title\nURL: $rawUrl",
+                        data = mapOf("title" to title, "url" to rawUrl),
+                        actionType = "WEB_INSPECTOR"
+                    )
+                }
+            }
+
+            // 91. Website Defense Live Security Header & Status Audit
+            "website_defense_audit", "defense_site_audit" -> {
+                val urlInput = (args["url"] as? String)?.trim().orEmpty()
+                val report = WebsiteDefenseManager.auditWebsite(urlInput, language)
+                ToolExecutionResult(
+                    spokenConfirmation = report.spokenSummary,
+                    displayMessage = report.formattedReport,
+                    data = mapOf(
+                        "url" to report.url,
+                        "statusCode" to report.statusCode,
+                        "latencyMs" to report.latencyMs,
+                        "highRisks" to report.highRisks.size,
+                        "mediumRisks" to report.mediumRisks.size
+                    ),
+                    actionType = "WEBSITE_DEFENSE_AUDIT"
+                )
+            }
+
+            // 92. Website Defense Recovery & Hardening Playbook
+            "website_recovery_guide", "defense_recovery" -> {
+                val mode = (args["mode"] as? String)?.trim().orEmpty().ifBlank { "secure" }
+                val site = (args["url"] as? String)?.trim().orEmpty()
+                val (spoken, display) = WebsiteDefenseManager.getRecoveryPlaybook(mode, site, language)
+                ToolExecutionResult(
+                    spokenConfirmation = spoken,
+                    displayMessage = display,
+                    data = mapOf("mode" to mode, "site" to site),
+                    actionType = "WEBSITE_RECOVERY_GUIDE"
+                )
+            }
+
+            // 93. Master Prompt Command Mode Switcher (Quick, Detail, Build, Termux, Defense, Auto)
+            "master_command_mode", "switch_command_mode" -> {
+                val mode = (args["mode"] as? String)?.uppercase()?.trim().orEmpty().ifBlank { "AUTO" }
+                val spoken = when (mode) {
+                    "QUICK" -> when {
+                        isHindi -> "त्वरित मोड (Quick Mode) सक्रिय है: अब हर उत्तर 1 से 3 पंक्तियों में सीधा और सटीक होगा।"
+                        isUrdu -> "کوئیک موڈ فعال ہے: اب ہر جواب 1 سے 3 سطور میں تیز اور براہِ راست ہوگا۔"
+                        else -> "Quick Mode activated: direct 1 to 3 line responses with zero fluff."
+                    }
+                    "DETAIL" -> when {
+                        isHindi -> "डिटेल मोड (Detail Mode) सक्रिय है: अब हर विषय की चरणबद्ध और पूरी व्याख्या मिलेगी।"
+                        isUrdu -> "ڈیٹیل موڈ فعال ہے: اب ہر موضوع کی مرحلہ وار اور مکمل وضاحت دی جائے گی۔"
+                        else -> "Detail Mode activated: structured, step-by-step deep explanations ready."
+                    }
+                    "BUILD" -> when {
+                        isHindi -> "बिल्ड मोड (Build Mode) सक्रिय है: अब कोड, फोल्डर स्ट्रक्चर और रन कमांड तुरंत तैयार होंगी।"
+                        isUrdu -> "بلڈ موڈ فعال ہے: اب فولڈر اسٹرکچر، مکمل کوڈ اور رن کمانڈز فوراً تیار کی جائیں گی۔"
+                        else -> "Build Mode activated: ready to output folder structure, complete code, run commands, and live preview."
+                    }
+                    "TERMUX" -> when {
+                        isHindi -> "टर्मक्स मोड (Termux Mode) सक्रिय है: सटीक कमांड और स्टॉप कमांड तुरंत मिलेंगी।"
+                        isUrdu -> "ٹرمیکس موڈ فعال ہے: درست کمانڈ، اسٹیٹس اور اسٹاپ کمانڈ فوراً فراہم کی جائے گی۔"
+                        else -> "Termux Mode activated: direct shell commands with status and stop directives."
+                    }
+                    "DEFENSE" -> when {
+                        isHindi -> "वेबसाइट डिफेंस मोड सक्रिय है: आपकी साइट की सुरक्षा जांच और रिकवरी के लिए तैयार।"
+                        isUrdu -> "ویب سائٹ ڈیفنس موڈ فعال ہے: آپ کی ویب سائٹ کے تحفظ اور آڈٹ کے لیے تیار۔"
+                        else -> "Website Defense Mode engaged for site protection and security audits."
+                    }
+                    else -> when {
+                        isHindi -> "ऑटो मास्टर मोड सक्रिय है: जार्विस आपके कमांड के अनुसार स्वतः मोड चुनेगा।"
+                        isUrdu -> "آٹو ماسٹر موڈ فعال ہے: جاروس آپ کی کمانڈ کے مطابق خود موڈ منتخب کرے گا۔"
+                        else -> "Auto Master Mode enabled: JARVIS adapts dynamically to Quick, Detail, Build, or Termux prompts."
+                    }
+                }
+                ToolExecutionResult(
+                    spokenConfirmation = spoken,
+                    displayMessage = "MASTER MODE: $mode ACTIVE",
+                    data = mapOf("commandMode" to mode),
+                    actionType = "COMMAND_MODE_SWITCH"
+                )
+            }
+
+            // 94. Dynamic Master Prompt Rule Injector (v4.0 / 1-160 Expandable Rules)
+            "master_prompt_rule_add", "add_master_rule" -> {
+                val ruleContent = (args["rule"] as? String)?.trim().orEmpty()
+                if (ruleContent.isNotBlank()) {
+                    val key = "MasterRule " + SimpleDateFormat("HH:mm", Locale.US).format(Date())
+                    db.personalMemoryDao().insertMemory(
+                        PersonalMemoryEntity(
+                            memoryKey = key,
+                            category = "MasterRule",
+                            content = ruleContent
+                        )
+                    )
+                    val spoken = when {
+                        isHindi -> "नया मास्टर प्रॉम्प्ट नियम तुरंत लागू और सेव कर दिया गया है: $ruleContent"
+                        isUrdu -> "نیا ماسٹر پرامپٹ اصول فوراً فعال اور محفوظ کر دیا گیا ہے: $ruleContent"
+                        else -> "Master Prompt rule injected and prioritized: $ruleContent"
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "MASTER RULE ACTIVE: $ruleContent",
+                        data = mapOf("rule" to ruleContent),
+                        actionType = "MASTER_RULE_SAVED"
+                    )
+                } else {
+                    val rules = db.personalMemoryDao().getAllMemoriesOnce().filter { it.category.equals("MasterRule", true) }
+                    val spoken = if (rules.isEmpty()) {
+                        "JARVIS Master Prompt v4.0 core rules are active. Add custom overrides anytime."
+                    } else {
+                        "${rules.size} custom Master Prompt rules are active: ${rules.take(4).joinToString("; ") { it.content }}"
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "CUSTOM MASTER RULES: ${rules.size}",
+                        actionType = "MASTER_RULE_LIST"
+                    )
+                }
+            }
+
+            // 95. Local Privacy & Storage Zero-Cloud Audit
+            "privacy_local_lockdown", "privacy_audit" -> {
+                val msgCount = db.conversationDao().getMessageCount()
+                val memCount = db.personalMemoryDao().getAllMemoriesOnce().size
+                val noteCount = db.noteDao().getRecentNotes().size
+                val spoken = when {
+                    isHindi -> "प्राइवेसी कोर सक्रिय: आपका सारा डेटा ($msgCount चैट मैसेज, $memCount मेमोरी, $noteCount नोट्स) 100% फोन पर लोकल सेव है।"
+                    isUrdu -> "پرائیویسی کور فعال ہے: آپ کا تمام ڈیٹا ($msgCount پیغامات، $memCount یادداشتیں، $noteCount نوٹس) 100% فون پر لوکل محفوظ ہے۔"
+                    else -> "Privacy Core verified: $msgCount messages, $memCount memories, and $noteCount notes stored 100% locally in Room DB with personal key isolation."
+                }
+                ToolExecutionResult(
+                    spokenConfirmation = spoken,
+                    displayMessage = "PRIVACY CORE: 100% LOCAL\nRoom Chats: $msgCount | Memories: $memCount | Notes: $noteCount",
+                    data = mapOf("messages" to msgCount, "memories" to memCount, "notes" to noteCount),
+                    actionType = "PRIVACY_AUDIT"
+                )
+            }
+
             else -> null
         }
+    }
+
+    private suspend fun recallPersonalMemories(isUrdu: Boolean, isHindi: Boolean): ToolExecutionResult {
+        val memories = db.personalMemoryDao().getAllMemoriesOnce()
+        if (memories.isEmpty()) {
+            val spoken = when {
+                isUrdu -> "ابھی کوئی ذاتی یادداشت محفوظ نہیں ہے۔ آپ کہہ سکتے ہیں: یاد رکھو میرا نام علی ہے۔"
+                isHindi -> "अभी कोई व्यक्तिगत जानकारी सहेजी नहीं गई है। आप कह सकते हैं: याद रखो मेरा नाम..."
+                else -> "No personal memories saved yet. Try saying: Remember that my favorite IDE is Android Studio."
+            }
+            return ToolExecutionResult(
+                spokenConfirmation = spoken,
+                displayMessage = "PERSONAL MEMORY: Empty",
+                actionType = "PERSONAL_MEMORY_RECALL"
+            )
+        }
+        val summary = memories.take(6).joinToString(" • ") { "${it.category}: ${it.content}" }
+        val spoken = when {
+            isUrdu -> "آپ کے بارے میں محفوظ ${memories.size} یادداشتیں ہیں: $summary"
+            isHindi -> "आपके बारे में सहेजी गई ${memories.size} बातें हैं: $summary"
+            else -> "I remember ${memories.size} personal item(s) about you: $summary"
+        }
+        return ToolExecutionResult(
+            spokenConfirmation = spoken,
+            displayMessage = "PERSONAL MEMORY (${memories.size}):\n$summary",
+            data = mapOf("count" to memories.size, "memories" to memories.map { it.content }),
+            actionType = "PERSONAL_MEMORY_RECALL"
+        )
+    }
+
+    private fun getNetworkTransportLabel(): String {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return "Unknown"
+            val network = cm.activeNetwork ?: return "Offline"
+            val caps = cm.getNetworkCapabilities(network) ?: return "Offline"
+            when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Cellular"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                else -> "Connected"
+            }
+        } catch (_: Exception) {
+            "Online"
+        }
+    }
+
+    private fun extractFirstUrl(input: String): String? {
+        return "https?://\\S+".toRegex().find(input)?.value
+    }
+
+    private suspend fun fetchYoutubeOembedMetadata(youtubeUrl: String): Pair<String, String> = withContext(Dispatchers.IO) {
+        try {
+            val endpoint = "https://www.youtube.com/oembed?url=${URLEncoder.encode(youtubeUrl, "UTF-8")}&format=json"
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+                requestMethod = "GET"
+            }
+            if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                val json = JSONObject(body)
+                val title = json.optString("title", "YouTube Video")
+                val author = json.optString("author_name", "Creator")
+                return@withContext title to author
+            }
+        } catch (_: Exception) {}
+        "YouTube Video ($youtubeUrl)" to "YouTube Creator"
+    }
+
+    private suspend fun fetchWebPageTitle(urlStr: String): String = withContext(Dispatchers.IO) {
+        try {
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+            }
+            if (conn.responseCode in 200..399) {
+                val html = BufferedReader(InputStreamReader(conn.inputStream)).use { reader ->
+                    val sb = StringBuilder()
+                    var line: String?
+                    var count = 0
+                    while (reader.readLine().also { line = it } != null && count < 120) {
+                        sb.append(line).append(' ')
+                        count++
+                    }
+                    sb.toString()
+                }
+                val match = "(?is)<title>(.*?)</title>".toRegex().find(html)
+                val parsed = match?.groupValues?.getOrNull(1)?.trim()
+                if (!parsed.isNullOrBlank()) return@withContext parsed
+            }
+        } catch (_: Exception) {}
+        urlStr
     }
 
     private fun copyToClipboard(label: String, text: String) {

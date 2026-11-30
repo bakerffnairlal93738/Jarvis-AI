@@ -1,12 +1,8 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,19 +14,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,101 +47,96 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.service.DeepResearchSource
 import com.example.ui.theme.JarvisCardBg
 import com.example.ui.theme.JarvisCardBorder
 import com.example.ui.theme.JarvisCyan
 import com.example.ui.theme.JarvisDarkNavy
 import com.example.ui.theme.JarvisGold
 import com.example.ui.theme.JarvisObsidian
-import com.example.ui.theme.JarvisPurple
 import com.example.ui.theme.JarvisStatusReady
 import com.example.ui.theme.JarvisTextDim
 import com.example.ui.theme.JarvisTextPrimary
 import com.example.ui.theme.JarvisTextSecondary
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeepResearchSheet(
+    initialQuery: String,
+    isResearching: Boolean,
+    researchStep: Int,
+    researchResult: String?,
+    sources: List<DeepResearchSource>,
+    errorMessage: String?,
     selectedLanguage: String,
+    onStartResearch: (String) -> Unit,
     onSpeakSummary: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
-    var query by remember { mutableStateOf("Today's latest news India & Global") }
-    var isResearching by remember { mutableStateOf(false) }
-    var researchStep by remember { mutableIntStateOf(0) }
-    var researchResult by remember { mutableStateOf<String?>(null) }
+    val isUrdu = selectedLanguage.startsWith("ur") || selectedLanguage.startsWith("pa")
+    val isHindi = selectedLanguage.startsWith("hi")
 
-    val presetTopics = listOf(
-        "Today's latest news India & Global",
-        "Commonwealth & Cricket Sports News",
-        "Artificial Intelligence & Tech Breakthroughs",
-        "Stock Market, Crypto & Apple Revenue",
-        "Bollywood & Entertainment Highlights"
-    )
-
-    // Execute research simulation with animated checklist
-    fun startResearch(targetQuery: String) {
-        query = targetQuery
-        isResearching = true
-        researchStep = 1
-        researchResult = null
-    }
-
-    LaunchedEffect(isResearching, researchStep) {
-        if (isResearching) {
-            when (researchStep) {
-                1 -> {
-                    delay(800)
-                    researchStep = 2 // Reading sources
-                }
-                2 -> {
-                    delay(800)
-                    researchStep = 3 // Analyzing content
-                }
-                3 -> {
-                    delay(800)
-                    researchStep = 4 // Generating summary
-                }
-                4 -> {
-                    delay(800)
-                    researchStep = 5 // Preparing voice
-                }
-                5 -> {
-                    delay(600)
-                    isResearching = false
-                    researchResult = when {
-                        query.contains("Commonwealth", ignoreCase = true) || query.contains("Sports", ignoreCase = true) -> {
-                            "रिसर्च पूरी हो गई है बॉस! आज की बड़ी खेल खबरों में:\n\n• कॉमनवेल्थ गेम्स में भारत का शानदार प्रदर्शन जारी है, बॉक्सिंग और जूडो में कई मेडल जीते।\n• क्रिकेट में टीम इंडिया ने निर्णायक मुकाबले में जीत हासिल की।\n• युवा एथलीट्स ने ट्रैक एंड फील्ड में नए रिकॉर्ड स्थापित किए।"
-                        }
-                        query.contains("Market", ignoreCase = true) || query.contains("Stock", ignoreCase = true) || query.contains("Apple", ignoreCase = true) -> {
-                            "रिसर्च के मुख्य आर्थिक तथ्य:\n\n• बिज़नेस न्यूज़ में Apple का रेवेन्यू रिकॉर्ड स्तर पर पहुंच गया है।\n• शेयर बाजार में टेक और ऑटो सेक्टर में भारी उछाल दर्ज हुआ।\n• क्रिप्टो मार्केट में स्थिरता देखी जा रही है और स्टार्टअप्स में निवेश बढ़ा है।"
-                        }
-                        else -> {
-                            "रिसर्च कर ली है मैंने बॉस! आज की बड़ी खबरों में:\n\n1. कॉमनवेल्थ गेम्स में भारत काफी अच्छा कर रहा है, बॉक्सिंग और जूडो में मेडल्स आए हैं।\n2. सरकार ने ड्रग-फ्री यूथ के लिए विशेष अभियान शुरू किया है।\n3. बिजनेस में Apple का तिमाही रेवेन्यू रिकॉर्ड स्तर पर है।\n4. बॉलीवुड में नई रिलीज फिल्मों ने बॉक्स ऑफिस पर अच्छी कमाई दर्ज की है।"
-                        }
-                    }
-                    // Auto-voice synthesis if desired
-                    researchResult?.let { onSpeakSummary(it) }
-                }
-            }
+    var query by remember { mutableStateOf(initialQuery) }
+    LaunchedEffect(initialQuery) {
+        if (initialQuery.isNotBlank() && initialQuery != query) {
+            query = initialQuery
         }
     }
+
+    val presetTopics = remember(selectedLanguage) {
+        when {
+            isUrdu -> listOf(
+                "Artificial Intelligence 2026 breakthroughs",
+                "Quantum Computing explained in detail",
+                "Global Economy & Tech Market News",
+                "SpaceX Starship & Mars Missions",
+                "Pakistan & Global Renewable Energy"
+            )
+            isHindi -> listOf(
+                "Artificial Intelligence latest breakthroughs",
+                "ISRO & Global Space Exploration News",
+                "Quantum Computing & Semiconductor Chips",
+                "Global Economy & Stock Market Trends",
+                "Climate Change & Clean Energy Tech"
+            )
+            else -> listOf(
+                "Artificial Intelligence latest breakthroughs",
+                "Quantum Computing & Real-World Applications",
+                "Global Economy & Tech Industry News",
+                "Space Exploration & Mars Missions",
+                "Clean Energy & Solid-State Batteries"
+            )
+        }
+    }
+
+    fun triggerSearch(targetQuery: String) {
+        val clean = targetQuery.trim()
+        if (clean.isBlank() || isResearching) return
+        query = clean
+        keyboardController?.hide()
+        onStartResearch(clean)
+    }
+
+    BackHandler { onDismiss() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -151,6 +147,7 @@ fun DeepResearchSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 18.dp)
                 .verticalScroll(rememberScrollState())
                 .testTag("deep_research_sheet")
@@ -188,7 +185,11 @@ fun DeepResearchSheet(
                             letterSpacing = 1.sp
                         )
                         Text(
-                            text = "Real-Time Web Intelligence & Voice Synthesis",
+                            text = when {
+                                isUrdu -> "لائیو ویب انٹیلیجنس، متعدد ذرائع اور مکمل تحقیق"
+                                isHindi -> "लाइव वेब इंटेलिजेंस, बहु-स्रोत खोज और विश्लेषण"
+                                else -> "Multi-Source Live Web Intelligence & Synthesis"
+                            },
                             color = JarvisTextSecondary,
                             fontSize = 11.sp
                         )
@@ -212,20 +213,44 @@ fun DeepResearchSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                label = { Text("Topic or News Query", color = JarvisTextSecondary, fontSize = 12.sp) },
+                label = {
+                    Text(
+                        text = when {
+                            isUrdu -> "کس موضوع پر ڈیپ ریسرچ کرنی ہے؟"
+                            isHindi -> "किस विषय पर डीप रिसर्च करनी है?"
+                            else -> "Enter any topic or question for Deep Research"
+                        },
+                        color = JarvisTextSecondary,
+                        fontSize = 12.sp
+                    )
+                },
+                placeholder = {
+                    Text(
+                        text = when {
+                            isUrdu -> "مثال: Quantum Computing, AI News, Black Holes..."
+                            isHindi -> "उदाहरण: Quantum Computing, ISRO, Electric Vehicles..."
+                            else -> "e.g. Quantum Computing, Nvidia, Climate Tech..."
+                        },
+                        color = JarvisTextDim,
+                        fontSize = 12.sp
+                    )
+                },
                 trailingIcon = {
                     IconButton(
-                        onClick = { if (query.isNotBlank()) startResearch(query) },
-                        enabled = !isResearching
+                        onClick = { triggerSearch(query) },
+                        enabled = !isResearching && query.isNotBlank(),
+                        modifier = Modifier.testTag("deep_research_send_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
                             contentDescription = "Search",
-                            tint = if (isResearching) JarvisTextDim else JarvisCyan
+                            tint = if (isResearching || query.isBlank()) JarvisTextDim else JarvisCyan
                         )
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("deep_research_input"),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = JarvisCyan,
                     unfocusedBorderColor = JarvisCardBorder,
@@ -234,7 +259,9 @@ fun DeepResearchSheet(
                     cursorColor = JarvisCyan
                 ),
                 shape = RoundedCornerShape(12.dp),
-                singleLine = true
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { triggerSearch(query) })
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -249,7 +276,9 @@ fun DeepResearchSheet(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 presetTopics.forEach { topic ->
@@ -258,7 +287,7 @@ fun DeepResearchSheet(
                             .clip(RoundedCornerShape(10.dp))
                             .background(JarvisCardBg)
                             .border(1.dp, JarvisCardBorder, RoundedCornerShape(10.dp))
-                            .clickable { startResearch(topic) }
+                            .clickable(enabled = !isResearching) { triggerSearch(topic) }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
@@ -270,9 +299,27 @@ fun DeepResearchSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            if (!errorMessage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(JarvisGold.copy(alpha = 0.14f))
+                        .border(1.dp, JarvisGold.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = errorMessage,
+                        color = JarvisGold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
 
-            // Live Research HUD Checklist (Matching user video at 00:10)
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Live Research HUD Checklist
             if (isResearching || researchResult != null) {
                 Box(
                     modifier = Modifier
@@ -308,16 +355,16 @@ fun DeepResearchSheet(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         val steps = listOf(
-                            "Searching Internet & Global Feeds",
-                            "Reading Verified Sources",
-                            "Analyzing Content & Fact-Checking",
-                            "Generating Structured Summary",
-                            "Preparing High-Fidelity Voice Synthesis"
+                            "Normalizing Topic & Multi-Feed Dispatch",
+                            "Fetching Live Wikipedia, Web & News Feeds",
+                            "Cross-Checking & Verifying Sources",
+                            "Synthesizing Complete Research Briefing",
+                            "Preparing Voice & Source Citations"
                         )
 
                         steps.forEachIndexed { index, stepName ->
                             val stepNumber = index + 1
-                            val isCompleted = researchStep > stepNumber || researchResult != null
+                            val isCompleted = researchStep > stepNumber || (!isResearching && researchResult != null)
                             val isInProgress = researchStep == stepNumber && isResearching
 
                             Row(
@@ -376,10 +423,9 @@ fun DeepResearchSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
             // Research Findings Output
             researchResult?.let { resultText ->
+                Spacer(modifier = Modifier.height(16.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -387,6 +433,7 @@ fun DeepResearchSheet(
                         .background(JarvisCardBg)
                         .border(1.dp, JarvisCardBorder, RoundedCornerShape(14.dp))
                         .padding(16.dp)
+                        .testTag("deep_research_result_card")
                 ) {
                     Column {
                         Row(
@@ -403,7 +450,7 @@ fun DeepResearchSheet(
                             )
                             IconButton(
                                 onClick = { onSpeakSummary(resultText) },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.VolumeUp,
@@ -418,9 +465,83 @@ fun DeepResearchSheet(
                         Text(
                             text = resultText,
                             color = JarvisTextPrimary,
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp
+                            fontSize = 13.5.sp,
+                            lineHeight = 21.sp
                         )
+                    }
+                }
+            }
+
+            // Verified Live Web Sources
+            if (sources.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "VERIFIED SOURCES (${sources.size})",
+                    color = JarvisCyan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                sources.forEach { src ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(JarvisObsidian)
+                            .border(1.dp, JarvisCardBorder, RoundedCornerShape(10.dp))
+                            .clickable(enabled = src.url.isNotBlank()) {
+                                runCatching {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(src.url)).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(intent)
+                                }
+                            }
+                            .padding(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Public,
+                                    contentDescription = src.sourceName,
+                                    tint = JarvisCyan,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = src.title,
+                                        color = JarvisTextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = src.sourceName,
+                                        color = JarvisTextDim,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                            if (src.url.isNotBlank()) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = "Open Source",
+                                    tint = JarvisTextSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -429,8 +550,8 @@ fun DeepResearchSheet(
 
             // Trigger Search Button
             Button(
-                onClick = { startResearch(query) },
-                enabled = !isResearching,
+                onClick = { triggerSearch(query) },
+                enabled = !isResearching && query.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)

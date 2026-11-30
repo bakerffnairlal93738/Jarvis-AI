@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.example.data.model.CustomCommandEntity
 import com.example.data.model.NoteEntity
+import com.example.data.model.PersonalMemoryEntity
 import com.example.data.model.ReminderEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -59,4 +60,22 @@ interface CustomCommandDao {
 
     @Delete
     suspend fun deleteCommand(command: CustomCommandEntity)
+}
+
+@Dao
+interface PersonalMemoryDao {
+    @Query("SELECT * FROM personal_memories ORDER BY updatedAt DESC")
+    fun getAllMemories(): Flow<List<PersonalMemoryEntity>>
+
+    @Query("SELECT * FROM personal_memories ORDER BY updatedAt DESC")
+    suspend fun getAllMemoriesOnce(): List<PersonalMemoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMemory(memory: PersonalMemoryEntity): Long
+
+    @Query("DELETE FROM personal_memories WHERE id = :id")
+    suspend fun deleteMemoryById(id: Long)
+
+    @Query("DELETE FROM personal_memories")
+    suspend fun clearAllMemories()
 }

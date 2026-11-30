@@ -61,6 +61,7 @@ fun TranscriptsView(
     liveUserSpeech: String,
     onReplaySpeech: (String) -> Unit,
     onSendNow: () -> Unit = {},
+    onOpenFullHistory: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -82,14 +83,14 @@ fun TranscriptsView(
             modifier = modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Room Database offline persistence indicator
+            // Room Database persistent history indicator + Full History opener
             if (messages.isNotEmpty()) {
                 item {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 2.dp),
-                        horizontalArrangement = Arrangement.Center,
+                            .padding(vertical = 2.dp, horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -97,7 +98,7 @@ fun TranscriptsView(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(JarvisCardBg)
                                 .border(1.dp, JarvisCardBorder, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
@@ -108,7 +109,7 @@ fun TranscriptsView(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "OFFLINE CACHE: ${messages.size}/50 EXCHANGES (ROOM DB)",
+                                    text = "ROOM DB: ${messages.size} MESSAGES",
                                     color = JarvisTextDim,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
@@ -116,6 +117,23 @@ fun TranscriptsView(
                                     letterSpacing = 0.5.sp
                                 )
                             }
+                        }
+
+                        Surface(
+                            onClick = onOpenFullHistory,
+                            shape = RoundedCornerShape(12.dp),
+                            color = JarvisCyan.copy(alpha = 0.14f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, JarvisCyan.copy(alpha = 0.5f)),
+                            modifier = Modifier.testTag("open_full_history_button")
+                        ) {
+                            Text(
+                                text = "FULL HISTORY ↗",
+                                color = JarvisCyan,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
                         }
                     }
                 }

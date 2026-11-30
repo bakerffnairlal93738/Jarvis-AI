@@ -21,15 +21,21 @@ import com.example.data.model.NoteEntity
 import com.example.data.model.ReminderEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import org.json.JSONObject
 
 interface JarvisActionCallback {
     fun onScrollVideo(direction: String)
     fun onOpenVideoHub()
     fun onOpenNetflixHub()
+    fun onOpenCapCutStudio(editPrompt: String = "") {}
+    fun onOpenAccountLogin() {}
 }
 
 /**
@@ -47,14 +53,22 @@ class JarvisToolManager(
     var onTorchChanged: ((Boolean) -> Unit)? = null
 
     suspend fun executeTool(toolName: String, args: Map<String, Any?>, language: String = "en"): ToolExecutionResult = withContext(Dispatchers.IO) {
-        val isHindi = language.lowercase().startsWith("hi")
+        val normLang = language.lowercase()
+        val isHindi = normLang.startsWith("hi")
+        val isUrdu = normLang.startsWith("ur")
+        val isPunjabi = normLang.startsWith("pa")
         try {
             when (toolName.lowercase()) {
                 "get_current_time" -> {
                     val sdf = SimpleDateFormat("h:mm a", Locale.getDefault())
                     val time = sdf.format(Date())
                     val timezone = TimeZone.getDefault().displayName
-                    val spoken = if (isHindi) "अभी का समय $time है।" else "The current time is $time ($timezone)."
+                    val spoken = when {
+                        isHindi -> "अभी का समय $time है।"
+                        isUrdu -> "اس وقت $time ہو رہے ہیں۔"
+                        isPunjabi -> "ہن $time وجے نیں۔"
+                        else -> "The current time is $time ($timezone)."
+                    }
                     ToolExecutionResult(
                         spokenConfirmation = spoken,
                         displayMessage = "Current Time: $time",
@@ -65,7 +79,12 @@ class JarvisToolManager(
                 "get_current_date" -> {
                     val sdf = SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault())
                     val date = sdf.format(Date())
-                    val spoken = if (isHindi) "आज की तारीख $date है।" else "Today is $date."
+                    val spoken = when {
+                        isHindi -> "आज की तारीख $date है।"
+                        isUrdu -> "آج کی تاریخ $date ہے۔"
+                        isPunjabi -> "اج دی تاریخ $date اے۔"
+                        else -> "Today is $date."
+                    }
                     ToolExecutionResult(
                         spokenConfirmation = spoken,
                         displayMessage = "Date: $date",
@@ -122,21 +141,21 @@ class JarvisToolManager(
                 }
 
                 "get_weather" -> {
-                    val city = args["city"]?.toString() ?: args["location"]?.toString() ?: "your area"
-                    val temp = 22 + (city.hashCode() % 6)
-                    val conditions = listOf("Partly cloudy", "Clear skies", "Pleasant breeze", "Sunny", "Overcast")[kotlin.math.abs(city.hashCode()) % 5]
-                    val spoken = if (isHindi) "$city में मौसम सुहावना है और तापमान $temp डिग्री सेल्सियस है।" else "Current weather in $city is $temp degrees Celsius with $conditions."
-                    ToolExecutionResult(
-                        spokenConfirmation = spoken,
-                        displayMessage = "Weather ($city): $temp°C, $conditions",
-                        data = mapOf("temperature" to temp, "condition" to conditions)
-                    )
+                    val rawCity = args["city"]?.toString() ?: args["location"]?.toString() ?: ""
+                    val city = rawCity.trim().takeIf { it.isNotBlank() && !it.equals("your location", true) && !it.equals("आपके स्थान", true) }
+                        ?: Locale.getDefault().displayCountry.ifBlank { "New Delhi" }
+                    fetchLiveWeather(city, isHindi, isUrdu, isPunjabi)
                 }
 
                 "get_location" -> {
                     val locale = Locale.getDefault()
                     val country = locale.displayCountry
-                    val spoken = if (isHindi) "आपकी वर्तमान लोकेशन $country है।" else "Your device locale indicates you are in $country (${locale.country})."
+                    val spoken = when {
+                        isHindi -> "आपकी वर्तमान लोकेशन $country है।"
+                        isUrdu -> "آپ کا موجودہ مقام $country ہے۔"
+                        isPunjabi -> "تہاڈا موجودہ مقام $country اے۔"
+                        else -> "Your device locale indicates you are in $country (${locale.country})."
+                    }
                     ToolExecutionResult(
                         spokenConfirmation = spoken,
                         displayMessage = "Location context: $country",
@@ -148,14 +167,23 @@ class JarvisToolManager(
                     val content = args["content"]?.toString() ?: args["text"]?.toString() ?: ""
                     if (content.isNotBlank()) {
                         db.noteDao().insertNote(NoteEntity(content = content))
-                        val spoken = if (isHindi) "मैंने आपका नोट सुरक्षित कर लिया है: $content।" else "I have noted that down: $content."
+                        val spoken = when {
+                            isHindi -> "मैंने आपका नोट सुरक्षित कर लिया है: $content।"
+                            isUrdu -> "میں نے آپ کا نوٹ محفوظ کر لیا ہے: $content۔"
+                            isPunjabi -> "میں تہاڈا نوٹ محفوظ کر لیا اے: $content۔"
+                            else -> "I have noted that down: $content."
+                        }
                         ToolExecutionResult(
                             spokenConfirmation = spoken,
                             displayMessage = "Note saved: \"$content\"",
                             actionType = "NOTE_SAVED"
                         )
                     } else {
-                        val spoken = if (isHindi) "नोट खाली था।" else "The note content was empty."
+                        val spoken = when {
+                            isHindi -> "नोट खाली था।"
+                            isUrdu -> "نوٹ خالی تھا۔"
+                            else -> "The note content was empty."
+                        }
                         ToolExecutionResult(
                             spokenConfirmation = spoken,
                             displayMessage = "Empty note",
@@ -167,14 +195,24 @@ class JarvisToolManager(
                 "read_notes" -> {
                     val notes = db.noteDao().getRecentNotes()
                     if (notes.isEmpty()) {
-                        val spoken = if (isHindi) "आपके पास अभी कोई नोट नहीं है।" else "You don't have any notes saved yet."
+                        val spoken = when {
+                            isHindi -> "आपके पास अभी कोई नोट नहीं है।"
+                            isUrdu -> "آپ کے پاس ابھی کوئی محفوظ نوٹ نہیں ہے۔"
+                            isPunjabi -> "تہاڈے کول ہلے کوئی نوٹ نہیں اے۔"
+                            else -> "You don't have any notes saved yet."
+                        }
                         ToolExecutionResult(
                             spokenConfirmation = spoken,
                             displayMessage = "No notes found"
                         )
                     } else {
                         val notesList = notes.mapIndexed { index, note -> "${index + 1}: ${note.content}" }.joinToString(". ")
-                        val spoken = if (isHindi) "आपके हालिया नोट्स हैं: $notesList।" else "Here are your recent notes: $notesList."
+                        val spoken = when {
+                            isHindi -> "आपके हालिया नोट्स हैं: $notesList।"
+                            isUrdu -> "آپ کے حالیہ نوٹس یہ ہیں: $notesList۔"
+                            isPunjabi -> "تہاڈے حالیہ نوٹس ایہہ نیں: $notesList۔"
+                            else -> "Here are your recent notes: $notesList."
+                        }
                         ToolExecutionResult(
                             spokenConfirmation = spoken,
                             displayMessage = "Found ${notes.size} note(s)",
@@ -216,7 +254,12 @@ class JarvisToolManager(
                         Log.w(tag, "Alarm scheduling: ${e.message}")
                     }
 
-                    val spoken = if (isHindi) "$minutes मिनट में '$title' का रिमाइंडर सेट कर दिया गया है।" else "Reminder set for '$title' in $minutes minutes."
+                    val spoken = when {
+                        isHindi -> "$minutes मिनट में '$title' का रिमाइंडर सेट कर दिया गया है।"
+                        isUrdu -> "$minutes منٹ میں '$title' کا ریمائنڈر سیٹ کر دیا گیا ہے۔"
+                        isPunjabi -> "$minutes منٹ وچ '$title' دا ریمائنڈر لا دتا گیا اے۔"
+                        else -> "Reminder set for '$title' in $minutes minutes."
+                    }
                     ToolExecutionResult(
                         spokenConfirmation = spoken,
                         displayMessage = "Reminder: \"$title\" in $minutes min",
@@ -227,7 +270,12 @@ class JarvisToolManager(
                 "calculate" -> {
                     val expression = args["expression"]?.toString() ?: ""
                     val result = evaluateSafeExpression(expression)
-                    val spoken = if (isHindi) "इसका उत्तर $result है।" else "The result is $result."
+                    val spoken = when {
+                        isHindi -> "इसका उत्तर $result है।"
+                        isUrdu -> "اس کا جواب $result ہے۔"
+                        isPunjabi -> "ایہدا جواب $result اے۔"
+                        else -> "The result is $result."
+                    }
                     ToolExecutionResult(
                         spokenConfirmation = spoken,
                         displayMessage = "Calc: $expression = $result",
@@ -501,6 +549,38 @@ class JarvisToolManager(
 
                 "open_bluetooth_settings", "open_bluetooth" -> {
                     openDeviceSetting("bluetooth", language)
+                }
+
+                "open_capcut_studio", "capcut_ai_edit", "capcut_edit" -> {
+                    val editPrompt = args["edit_prompt"]?.toString()
+                        ?: args["prompt"]?.toString()
+                        ?: args["style"]?.toString()
+                        ?: ""
+                    actionCallback?.onOpenCapCutStudio(editPrompt)
+                    val spoken = when {
+                        isUrdu -> "کیپ کٹ AI ایڈٹنگ اسٹوڈیو کھولا جا رہا ہے۔ آپ اپنی مرضی کی ویڈیو یا فوٹو ایڈٹنگ یہاں تیار کر کے براہ راست کیپ کٹ میں کھول سکتے ہیں۔"
+                        isHindi -> "CapCut AI एडिटिंग स्टूडियो खोला जा रहा है। आप यहाँ किसी भी स्टाइल का एडिट प्लान बनाकर सीधे CapCut में खोल सकते हैं।"
+                        else -> "Opening CapCut AI Editing Studio with all video and photo editing presets."
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "CAPCUT_STUDIO_OPENED",
+                        actionType = "CAPCUT_AI_EDIT"
+                    )
+                }
+
+                "open_account_login", "switch_account", "login_system" -> {
+                    actionCallback?.onOpenAccountLogin()
+                    val spoken = when {
+                        isUrdu -> "اکاؤنٹ اور لاگ ان سینٹر کھولا جا رہا ہے۔"
+                        isHindi -> "लॉगिन और अकाउंट सेंटर खोला जा रहा है।"
+                        else -> "Opening JARVIS Account & Login Center."
+                    }
+                    ToolExecutionResult(
+                        spokenConfirmation = spoken,
+                        displayMessage = "ACCOUNT_LOGIN_OPENED",
+                        actionType = "OPEN_ACCOUNT_LOGIN"
+                    )
                 }
 
                 else -> {
@@ -1366,6 +1446,96 @@ class JarvisToolManager(
             displayMessage = "Opened $label Settings",
             actionType = "DEVICE_CONTROL"
         )
+    }
+
+    private fun fetchLiveWeather(
+        city: String,
+        isHindi: Boolean,
+        isUrdu: Boolean,
+        isPunjabi: Boolean
+    ): ToolExecutionResult {
+        try {
+            val encodedCity = URLEncoder.encode(city, "UTF-8")
+            val geoUrl = URL("https://geocoding-api.open-meteo.com/v1/search?name=$encodedCity&count=1&language=en&format=json")
+            val geoConn = (geoUrl.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+            }
+            if (geoConn.responseCode == 200) {
+                val geoBody = geoConn.inputStream.bufferedReader().use { it.readText() }
+                val firstPlace = JSONObject(geoBody).optJSONArray("results")?.optJSONObject(0)
+                if (firstPlace != null) {
+                    val lat = firstPlace.getDouble("latitude")
+                    val lon = firstPlace.getDouble("longitude")
+                    val resolvedName = firstPlace.optString("name").ifBlank { city }
+                    val weatherUrl = URL(
+                        "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code"
+                    )
+                    val wConn = (weatherUrl.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                    }
+                    if (wConn.responseCode == 200) {
+                        val wBody = wConn.inputStream.bufferedReader().use { it.readText() }
+                        val current = JSONObject(wBody).optJSONObject("current")
+                        if (current != null) {
+                            val temp = current.optDouble("temperature_2m", 0.0)
+                            val humidity = current.optInt("relative_humidity_2m", 0)
+                            val wind = current.optDouble("wind_speed_10m", 0.0)
+                            val code = current.optInt("weather_code", 0)
+                            val condition = describeWmoWeatherCode(code)
+                            val spoken = when {
+                                isHindi -> "$resolvedName में इस समय मौसम $condition है, तापमान $temp डिग्री सेल्सियस और नमी $humidity प्रतिशत है।"
+                                isUrdu -> "$resolvedName میں اس وقت موسم $condition ہے، درجہ حرارت $temp ڈگری سینٹی گریڈ اور نمی $humidity فیصد ہے۔"
+                                isPunjabi -> "$resolvedName وچ اس ویلے موسم $condition اے، درجہ حرارت $temp ڈگری سینٹی گریڈ اے۔"
+                                else -> "Live weather in $resolvedName: $condition, ${temp}°C, humidity $humidity%, wind $wind km/h."
+                            }
+                            return ToolExecutionResult(
+                                spokenConfirmation = spoken,
+                                displayMessage = "Weather ($resolvedName): ${temp}°C, $condition",
+                                data = mapOf(
+                                    "city" to resolvedName,
+                                    "temperature" to temp,
+                                    "humidity" to humidity,
+                                    "windSpeed" to wind,
+                                    "condition" to condition
+                                ),
+                                actionType = "WEATHER"
+                            )
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "Live weather fetch failed for $city: ${e.message}")
+        }
+
+        val unavailableMsg = when {
+            isHindi -> "$city के लिए लाइव मौसम डेटा अभी प्राप्त नहीं हो सका। कृपया इंटरनेट कनेक्शन जांचें।"
+            isUrdu -> "$city کے لیے لائیو موسم کی تفصیل فی الحال دستیاب نہیں۔ براہ کرم انٹرنیٹ چیک کریں۔"
+            isPunjabi -> "$city لئی لائیو موسم دی معلومات ہن دستیاب نہیں، انٹرنیٹ چیک کرو۔"
+            else -> "Live weather for $city is currently unavailable. Please check your internet connection."
+        }
+        return ToolExecutionResult(
+            spokenConfirmation = unavailableMsg,
+            displayMessage = "Weather Unavailable ($city)",
+            isError = true,
+            actionType = "WEATHER"
+        )
+    }
+
+    private fun describeWmoWeatherCode(code: Int): String {
+        return when (code) {
+            0 -> "Clear sky"
+            1, 2, 3 -> "Partly cloudy"
+            45, 48 -> "Foggy"
+            51, 53, 55 -> "Drizzle"
+            61, 63, 65 -> "Rain"
+            71, 73, 75 -> "Snow"
+            80, 81, 82 -> "Rain showers"
+            95, 96, 99 -> "Thunderstorm"
+            else -> "Cloudy"
+        }
     }
 }
 

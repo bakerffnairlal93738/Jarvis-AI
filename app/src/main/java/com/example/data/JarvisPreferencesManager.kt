@@ -2,7 +2,6 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.example.BuildConfig
 import com.example.service.ChatMessageItem
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,19 +42,16 @@ class JarvisPreferencesManager(context: Context) {
         private const val KEY_SHOW_SPECTRUM = "key_show_spectrum"
         private const val KEY_LAUNCHER_IDENTITY = "key_launcher_identity"
         private const val KEY_HAPTIC_FEEDBACK = "key_haptic_feedback"
+        private const val KEY_COMMAND_MODE = "key_command_mode"
+        private const val KEY_WEBSITE_DEFENSE_ENABLED = "key_website_defense_enabled"
+        private const val KEY_MONITORED_WEBSITE_URL = "key_monitored_website_url"
+        private const val KEY_PIN_LOCK_ENABLED = "key_pin_lock_enabled"
+        private const val KEY_APP_ACCESS_PIN = "key_app_access_pin"
     }
 
-    // API Key: default fallback to BuildConfig if not yet saved in prefs
+    // Optional manual API key override (Firebase AI Logic + App Check requires no API key)
     var apiKey: String
-        get() {
-            val saved = prefs.getString(KEY_API_KEY, null)
-            if (!saved.isNullOrBlank()) return saved
-            return try {
-                BuildConfig.GEMINI_API_KEY
-            } catch (e: Throwable) {
-                ""
-            }
-        }
+        get() = prefs.getString(KEY_API_KEY, "") ?: ""
         set(value) {
             prefs.edit().putString(KEY_API_KEY, value.trim()).commit()
         }
@@ -77,7 +73,10 @@ class JarvisPreferencesManager(context: Context) {
         set(value) { prefs.edit().putString(KEY_MODEL_PERSONA, value).commit() }
 
     var selectedAiModel: String
-        get() = prefs.getString(KEY_SELECTED_AI_MODEL, "Gemini 2.5 Flash") ?: "Gemini 2.5 Flash"
+        get() {
+            val saved = prefs.getString(KEY_SELECTED_AI_MODEL, "Gemini 3.8 Flash") ?: "Gemini 3.8 Flash"
+            return if (saved.equals("Gemini 2.5 Flash", ignoreCase = true)) "Gemini 3.8 Flash" else saved
+        }
         set(value) { prefs.edit().putString(KEY_SELECTED_AI_MODEL, value).commit() }
 
     var isVoiceOutputEnabled: Boolean
@@ -159,6 +158,26 @@ class JarvisPreferencesManager(context: Context) {
     var isHapticFeedbackEnabled: Boolean
         get() = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
         set(value) { prefs.edit().putBoolean(KEY_HAPTIC_FEEDBACK, value).commit() }
+
+    var commandMode: String
+        get() = prefs.getString(KEY_COMMAND_MODE, "AUTO") ?: "AUTO"
+        set(value) { prefs.edit().putString(KEY_COMMAND_MODE, value).commit() }
+
+    var isWebsiteDefenseEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WEBSITE_DEFENSE_ENABLED, false)
+        set(value) { prefs.edit().putBoolean(KEY_WEBSITE_DEFENSE_ENABLED, value).commit() }
+
+    var monitoredWebsiteUrl: String
+        get() = prefs.getString(KEY_MONITORED_WEBSITE_URL, "") ?: ""
+        set(value) { prefs.edit().putString(KEY_MONITORED_WEBSITE_URL, value.trim()).commit() }
+
+    var isPinLockEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PIN_LOCK_ENABLED, false)
+        set(value) { prefs.edit().putBoolean(KEY_PIN_LOCK_ENABLED, value).commit() }
+
+    var appAccessPin: String
+        get() = prefs.getString(KEY_APP_ACCESS_PIN, "") ?: ""
+        set(value) { prefs.edit().putString(KEY_APP_ACCESS_PIN, value.filter { it.isDigit() }.take(4)).commit() }
 
     // Conversation History Persistence
     fun getConversationHistory(): List<ChatMessageItem> {

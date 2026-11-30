@@ -94,6 +94,48 @@ class JarvisAccessibilityService : AccessibilityService() {
 
             return service.performSwipeGesture(startX, startY, endX, endY, 260L)
         }
+
+        /**
+         * Extracts readable text nodes from the currently active screen window.
+         */
+        fun extractVisibleScreenText(maxLines: Int = 25): List<String> {
+            val service = instance ?: return emptyList()
+            val root = service.rootInActiveWindow ?: return emptyList()
+            val collected = LinkedHashSet<String>()
+            try {
+                collectNodeText(root, collected, maxLines)
+            } finally {
+                @Suppress("DEPRECATION")
+                root.recycle()
+            }
+            return collected.toList()
+        }
+
+        private fun collectNodeText(
+            node: AccessibilityNodeInfo?,
+            out: MutableSet<String>,
+            maxItems: Int
+        ) {
+            if (node == null || out.size >= maxItems) return
+            val nodeText = node.text?.toString()?.trim()
+            if (!nodeText.isNullOrBlank() && nodeText.length > 1) {
+                out.add(nodeText)
+            } else {
+                val contentDesc = node.contentDescription?.toString()?.trim()
+                if (!contentDesc.isNullOrBlank() && contentDesc.length > 1) {
+                    out.add(contentDesc)
+                }
+            }
+            for (i in 0 until node.childCount) {
+                if (out.size >= maxItems) break
+                val child = node.getChild(i)
+                if (child != null) {
+                    collectNodeText(child, out, maxItems)
+                    @Suppress("DEPRECATION")
+                    child.recycle()
+                }
+            }
+        }
     }
 
     private fun performSwipeGesture(

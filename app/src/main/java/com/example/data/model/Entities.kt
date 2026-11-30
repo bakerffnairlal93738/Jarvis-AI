@@ -52,3 +52,14 @@ data class ConversationEntity(
     val actionBadge: String? = null
 )
 
+@Entity(tableName = "personal_memories")
+data class PersonalMemoryEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val memoryKey: String,
+    val category: String = "Preference", // "Profile", "Preference", "Project", "Fact"
+    val content: String,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+

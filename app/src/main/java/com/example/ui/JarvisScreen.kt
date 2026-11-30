@@ -33,12 +33,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MovieCreation
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Terminal
@@ -47,12 +51,18 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Bolt
+import com.example.ui.components.AccountLoginSheet
+import com.example.ui.components.CapCutEditingSheet
 import com.example.ui.components.DefaultAssistantSheet
+import com.example.ui.components.PinLockGateOverlay
 import com.example.ui.components.ProductHunterSheet
 import com.example.ui.components.FeaturesHubSheet
 import com.example.ui.components.AuraControlSheet
+import com.example.ui.components.ChatHistorySheet
 import com.example.ui.components.DeepResearchSheet
 import com.example.ui.components.AmoledMapSheet
+import com.example.ui.components.MasterPromptDefenseSheet
+import com.example.ui.components.PersonalMemorySheet
 import com.example.ui.components.QuickDirectivesGrid
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -72,7 +82,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -120,9 +130,10 @@ import com.example.ui.theme.JarvisTextSecondary
 @Composable
 fun JarvisScreen(
     viewModel: JarvisViewModel,
+    onSignOut: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -169,9 +180,14 @@ fun JarvisScreen(
     }
 
     val activity = context as? Activity
-    val anySheetOpen = uiState.isSettingsOpen || uiState.isCommandsOpen || uiState.isNotesOpen || uiState.isTermuxSheetOpen || uiState.isFeedbackOpen || uiState.isVideoHubOpen || uiState.isAiCamOpen || uiState.isNetflixHubOpen || uiState.isProductHunterOpen || uiState.isDefaultAssistantSheetOpen || uiState.isFeaturesHubOpen || uiState.isAuraControlOpen || uiState.isDeepResearchOpen || uiState.isAmoledMapOpen
+    val anySheetOpen = uiState.isSettingsOpen || uiState.isCommandsOpen || uiState.isNotesOpen || uiState.isTermuxSheetOpen || uiState.isFeedbackOpen || uiState.isVideoHubOpen || uiState.isAiCamOpen || uiState.isNetflixHubOpen || uiState.isProductHunterOpen || uiState.isDefaultAssistantSheetOpen || uiState.isFeaturesHubOpen || uiState.isAuraControlOpen || uiState.isDeepResearchOpen || uiState.isAmoledMapOpen || uiState.isChatHistoryOpen || uiState.isPersonalMemoryOpen || uiState.isMasterDefenseOpen || uiState.isCapCutStudioOpen || uiState.isAccountLoginOpen
 
     BackHandler(enabled = anySheetOpen) {
+        if (uiState.isCapCutStudioOpen) viewModel.openCapCutStudio(false)
+        if (uiState.isAccountLoginOpen) viewModel.openAccountLogin(false)
+        if (uiState.isMasterDefenseOpen) viewModel.openMasterDefenseHub(false)
+        if (uiState.isChatHistoryOpen) viewModel.openChatHistory(false)
+        if (uiState.isPersonalMemoryOpen) viewModel.openPersonalMemory(false)
         if (uiState.isAuraControlOpen) viewModel.openAuraControl(false)
         if (uiState.isDeepResearchOpen) viewModel.openDeepResearch(false)
         if (uiState.isAmoledMapOpen) viewModel.openAmoledMap(false)
@@ -190,6 +206,11 @@ fun JarvisScreen(
 
     val handleBackNavigation: () -> Unit = {
         if (anySheetOpen) {
+            viewModel.openCapCutStudio(false)
+            viewModel.openAccountLogin(false)
+            viewModel.openMasterDefenseHub(false)
+            viewModel.openChatHistory(false)
+            viewModel.openPersonalMemory(false)
             viewModel.openAuraControl(false)
             viewModel.openDeepResearch(false)
             viewModel.openAmoledMap(false)
@@ -231,11 +252,17 @@ fun JarvisScreen(
                 onOpenSettings = { viewModel.openSettings(true) }
             )
 
-            // Quick Action Strip (80 AI Features, Power Button Assistant, AI Shopping, AI Cam, Torch, Netflix, Termux, Video Hub, Notes, Commands, Feedback)
+            // Quick Action Strip (Login / Account, CapCut AI, 95 AI Features, Chat History, ...)
             QuickHudStrip(
                 isTermuxRunning = uiState.termuxState.isRunning,
                 isTorchOn = uiState.isTorchOn,
+                messageCount = uiState.messages.size,
+                userDisplayName = uiState.userDisplayName,
+                onOpenAccountLogin = { viewModel.openAccountLogin(true) },
+                onOpenCapCutEditing = { viewModel.openCapCutStudio(true) },
                 onOpenFeaturesHub = { viewModel.openFeaturesHub(true) },
+                onOpenChatHistory = { viewModel.openChatHistory(true) },
+                onOpenPersonalMemory = { viewModel.openPersonalMemory(true) },
                 onOpenDefaultAssistant = { viewModel.openDefaultAssistantSheet(true) },
                 onOpenProductHunter = { viewModel.openProductHunter(true) },
                 onOpenAiCam = { viewModel.openAiCam(true) },
@@ -355,9 +382,12 @@ fun JarvisScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // 4-Card Quick Directives Grid (Matching Myra AI Video Showcase)
+                // 4-Card Quick Directives Grid + Ethical Security Card
                 QuickDirectivesGrid(
                     isVoiceActive = uiState.status == AssistantStatus.LISTENING || uiState.isConversationActive,
+                    isEthicalSecurityOn = uiState.isWebsiteDefenseEnabled,
+                    isDefenseLockedByMisuse = uiState.isDefenseLockedByMisuse,
+                    selectedLanguage = uiState.selectedLanguage,
                     onToggleVoiceMode = {
                         if (!hasMicPermission) {
                             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -368,6 +398,8 @@ fun JarvisScreen(
                     onOpenNeuralLens = { viewModel.openAiCam(true) },
                     onOpenAmoledMap = { viewModel.openAmoledMap(true) },
                     onOpenAuraControl = { viewModel.openAuraControl(true) },
+                    onActivateEthicalSecurity = { viewModel.activateEthicalSecurityMode(openHub = true) },
+                    onOpenCapCutEditing = { viewModel.openCapCutStudio(true) },
                     onOpenDeepResearch = { viewModel.openDeepResearch(true) },
                     onOpenProductHunter = { viewModel.openProductHunter(true) },
                     onOpenSuperpowers = { viewModel.openFeaturesHub(true) }
@@ -387,6 +419,7 @@ fun JarvisScreen(
                             liveUserSpeech = uiState.liveUserSpeech,
                             onReplaySpeech = { text -> viewModel.replayMessageSpeech(text) },
                             onSendNow = { viewModel.commitCurrentSpeech() },
+                            onOpenFullHistory = { viewModel.openChatHistory(true) },
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -474,7 +507,7 @@ fun JarvisScreen(
                 },
                 onTestMissedCall = { viewModel.testMissedCallAlert() },
                 onRequestBatteryOptimization = { viewModel.requestBatteryOptimization(context) },
-                onVoiceOutputToggled = { enabled -> viewModel.toggleVoiceOutput() },
+                onVoiceOutputToggled = { enabled -> viewModel.setVoiceOutputEnabled(enabled) },
                 onSpeechVolumeChanged = { vol -> viewModel.setSpeechVolume(vol) },
                 onSpeechRateChanged = { r -> viewModel.setSpeechRate(r) },
                 onSpeechPitchChanged = { p -> viewModel.setSpeechPitch(p) },
@@ -505,6 +538,30 @@ fun JarvisScreen(
                     viewModel.openSettings(false)
                     viewModel.openDefaultAssistantSheet(true)
                 },
+                userDisplayName = uiState.userDisplayName,
+                userEmail = uiState.userEmail,
+                isCloudSyncActive = uiState.isCloudSyncActive,
+                onSignOut = {
+                    viewModel.openSettings(false)
+                    onSignOut()
+                },
+                commandMode = uiState.commandMode,
+                isWebsiteDefenseEnabled = uiState.isWebsiteDefenseEnabled,
+                isDefenseLockedByMisuse = uiState.isDefenseLockedByMisuse,
+                monitoredWebsiteUrl = uiState.monitoredWebsiteUrl,
+                lastDefenseReport = uiState.lastDefenseReport,
+                isDefenseScanning = uiState.isDefenseScanning,
+                customMasterRules = uiState.personalMemories.filter { it.category.equals("MasterRule", true) },
+                onSelectCommandMode = { mode -> viewModel.setCommandMode(mode) },
+                onToggleWebsiteDefense = { enabled -> viewModel.toggleWebsiteDefense(enabled) },
+                onAuditWebsite = { url -> viewModel.runWebsiteDefenseAudit(url) },
+                onExecuteMasterCommand = { cmd ->
+                    viewModel.openSettings(false)
+                    viewModel.processUserPrompt(cmd)
+                },
+                onAddMasterRule = { rule -> viewModel.addMasterPromptRule(rule) },
+                onDeleteMasterRule = { id -> viewModel.deletePersonalMemory(id) },
+                onEmergencyStop = { viewModel.triggerEmergencyStopAll() },
                 onDismiss = { viewModel.openSettings(false) }
             )
         }
@@ -643,7 +700,14 @@ fun JarvisScreen(
 
         if (uiState.isDeepResearchOpen) {
             DeepResearchSheet(
+                initialQuery = uiState.deepResearchQuery,
+                isResearching = uiState.isDeepResearching,
+                researchStep = uiState.deepResearchStep,
+                researchResult = uiState.deepResearchResult,
+                sources = uiState.deepResearchSources,
+                errorMessage = uiState.deepResearchError,
                 selectedLanguage = uiState.selectedLanguage,
+                onStartResearch = { topic -> viewModel.startDeepResearch(topic, autoSpeak = true) },
                 onSpeakSummary = { summary -> viewModel.replayMessageSpeech(summary) },
                 onDismiss = { viewModel.openDeepResearch(false) }
             )
@@ -655,6 +719,97 @@ fun JarvisScreen(
                     viewModel.processUserPrompt("What is the weather and radar report for $city?")
                 },
                 onDismiss = { viewModel.openAmoledMap(false) }
+            )
+        }
+
+        if (uiState.isChatHistoryOpen) {
+            ChatHistorySheet(
+                messages = uiState.messages,
+                selectedLanguage = uiState.selectedLanguage,
+                onReplaySpeech = { text -> viewModel.replayMessageSpeech(text) },
+                onDeleteMessage = { id -> viewModel.deleteConversationMessage(id) },
+                onClearAll = { viewModel.clearConversationHistory() },
+                onDismiss = { viewModel.openChatHistory(false) }
+            )
+        }
+
+        if (uiState.isPersonalMemoryOpen) {
+            PersonalMemorySheet(
+                memories = uiState.personalMemories.filter { !it.category.equals("MasterRule", true) },
+                activeCopilotPersona = uiState.activeCopilotPersona,
+                selectedLanguage = uiState.selectedLanguage,
+                telemetrySummary = uiState.telemetrySummary,
+                onSelectCopilotPersona = { persona -> viewModel.setCopilotPersona(persona) },
+                onAddMemory = { key, category, content ->
+                    viewModel.addPersonalMemory(key, category, content)
+                },
+                onDeleteMemory = { id -> viewModel.deletePersonalMemory(id) },
+                onExecuteCommand = { cmd -> viewModel.processUserPrompt(cmd) },
+                onRefreshTelemetry = { viewModel.refreshSystemTelemetry() },
+                onDismiss = { viewModel.openPersonalMemory(false) }
+            )
+        }
+
+        if (uiState.isMasterDefenseOpen) {
+            MasterPromptDefenseSheet(
+                commandMode = uiState.commandMode,
+                isWebsiteDefenseEnabled = uiState.isWebsiteDefenseEnabled,
+                isDefenseLockedByMisuse = uiState.isDefenseLockedByMisuse,
+                monitoredWebsiteUrl = uiState.monitoredWebsiteUrl,
+                lastDefenseReport = uiState.lastDefenseReport,
+                isDefenseScanning = uiState.isDefenseScanning,
+                customRules = uiState.personalMemories.filter { it.category.equals("MasterRule", true) },
+                selectedLanguage = uiState.selectedLanguage,
+                onSelectCommandMode = { mode -> viewModel.setCommandMode(mode) },
+                onToggleWebsiteDefense = { enabled -> viewModel.toggleWebsiteDefense(enabled) },
+                onAuditWebsite = { url -> viewModel.runWebsiteDefenseAudit(url) },
+                onExecuteCommand = { cmd -> viewModel.processUserPrompt(cmd) },
+                onAddMasterRule = { rule -> viewModel.addMasterPromptRule(rule) },
+                onDeleteMasterRule = { id -> viewModel.deletePersonalMemory(id) },
+                onEmergencyStop = { viewModel.triggerEmergencyStopAll() },
+                onDismiss = { viewModel.openMasterDefenseHub(false) }
+            )
+        }
+
+        if (uiState.isCapCutStudioOpen) {
+            CapCutEditingSheet(
+                initialPrompt = uiState.capCutInitialPrompt,
+                selectedLanguage = uiState.selectedLanguage,
+                onSpeakResult = { text -> viewModel.replayMessageSpeech(text) },
+                onDismiss = { viewModel.openCapCutStudio(false) }
+            )
+        }
+
+        if (uiState.isAccountLoginOpen) {
+            AccountLoginSheet(
+                userDisplayName = uiState.userDisplayName,
+                userEmail = uiState.userEmail,
+                currentUserId = uiState.currentUserId,
+                isCloudSyncActive = uiState.isCloudSyncActive,
+                isPinLockEnabled = uiState.isPinLockEnabled,
+                hasConfiguredPin = uiState.hasConfiguredPin,
+                selectedLanguage = uiState.selectedLanguage,
+                onTogglePinLock = { enabled -> viewModel.togglePinLock(enabled) },
+                onSavePin = { pin -> viewModel.saveAppPin(pin) },
+                onLockNow = { viewModel.lockAppNow() },
+                onSwitchAccount = {
+                    viewModel.openAccountLogin(false)
+                    onSignOut()
+                },
+                onSignOut = {
+                    viewModel.openAccountLogin(false)
+                    onSignOut()
+                },
+                onDismiss = { viewModel.openAccountLogin(false) }
+            )
+        }
+
+        if (uiState.isAppPinLocked && uiState.isPinLockEnabled && uiState.hasConfiguredPin) {
+            PinLockGateOverlay(
+                userDisplayName = uiState.userDisplayName,
+                userEmail = uiState.userEmail,
+                onVerifyPin = { pin -> viewModel.verifyAppPin(pin) },
+                onSignOutFallback = onSignOut
             )
         }
 
@@ -874,7 +1029,13 @@ fun TopHudBar(
 fun QuickHudStrip(
     isTermuxRunning: Boolean,
     isTorchOn: Boolean = false,
+    messageCount: Int = 0,
+    userDisplayName: String? = null,
+    onOpenAccountLogin: () -> Unit = {},
+    onOpenCapCutEditing: () -> Unit = {},
     onOpenFeaturesHub: () -> Unit = {},
+    onOpenChatHistory: () -> Unit = {},
+    onOpenPersonalMemory: () -> Unit = {},
     onOpenDefaultAssistant: () -> Unit = {},
     onOpenProductHunter: () -> Unit = {},
     onOpenAiCam: () -> Unit = {},
@@ -896,11 +1057,39 @@ fun QuickHudStrip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         QuickPillButton(
+            icon = Icons.Default.AccountCircle,
+            label = userDisplayName?.trim()?.substringBefore(" ")?.takeIf { it.isNotBlank() }?.let { "Login: $it" } ?: "Login / Account",
+            tint = JarvisStatusReady,
+            testTag = "top_account_login_button",
+            onClick = onOpenAccountLogin
+        )
+        QuickPillButton(
+            icon = Icons.Default.MovieCreation,
+            label = "CapCut AI",
+            tint = Color(0xFFFF4081),
+            testTag = "top_capcut_pill",
+            onClick = onOpenCapCutEditing
+        )
+        QuickPillButton(
             icon = Icons.Default.Bolt,
-            label = "80 AI Superpowers 🚀",
+            label = "95 AI Superpowers 🚀",
             tint = JarvisCyan,
-            testTag = "top_80_features_button",
+            testTag = "top_90_features_button",
             onClick = onOpenFeaturesHub
+        )
+        QuickPillButton(
+            icon = Icons.Default.History,
+            label = if (messageCount > 0) "History ($messageCount)" else "History",
+            tint = JarvisCyan,
+            testTag = "top_chat_history_button",
+            onClick = onOpenChatHistory
+        )
+        QuickPillButton(
+            icon = Icons.Default.Psychology,
+            label = "Memory & Core",
+            tint = JarvisPurple,
+            testTag = "top_personal_memory_button",
+            onClick = onOpenPersonalMemory
         )
         QuickPillButton(
             icon = Icons.Default.PowerSettingsNew,
